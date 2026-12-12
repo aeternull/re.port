@@ -1,0 +1,6 @@
+{
+    "port_min": 10000,
+    "port_max": 65535,
+    "block_size": 512,
+    "excluded_ports": []
+}
