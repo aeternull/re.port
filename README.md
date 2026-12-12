@@ -294,6 +294,10 @@ fails, pause other writes, preserve both files and compare them with the
 printed backup. Validate the chosen backup with `--dry-run` before retrying.
 The current files must also pass validation for import to run.
 
+## Release history
+
+See the [changelog](CHANGELOG.md) for changes in each release.
+
 ## Development
 
 From the repository root, run the tests without root privileges.
