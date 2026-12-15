@@ -8,3 +8,12 @@ re_port_registry.json
 re_port_registry.json.lock
 backups/
 *.log
+
+# Local exports, release output and private settings
+/backup.json
+/dist/
+/.local-archives/
+.env
+.env.*
+*.pem
+*.key

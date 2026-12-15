@@ -1,8 +1,14 @@
-name: Tests
+name: CI
 
-on:
+"on":
   push:
+    # GitHub ignores path filters on tag pushes.
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE"
+  # Keep the existing check names and report a result on every PR.
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -1,4 +1,4 @@
-# Changelog
+# re.port changelog
 
 ## [Unreleased]
 
@@ -13,7 +13,7 @@
 
 ### Added
 
-- [Resumable upgrades from v0.1.0](README.md#upgrading-from-v010) preserve
+- [Resumable upgrades from v0.1.0](docs/USER_GUIDE.md#upgrading-from-v010) preserve
   ownership, permissions, locks, backups and other files. The installer
   refuses conflicting directories and busy locks.
 - The CLI blocks creation of a parallel default store when migration is
