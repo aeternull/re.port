@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- A [source release builder](docs/USER_GUIDE.md#release-preparation) and
+  CI checks for archive contents, reproducibility, checksums and installation.
+
+### Changed
+
+- Standardized the documentation and CI workflow across the re.* series.
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed

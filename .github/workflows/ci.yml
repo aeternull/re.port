@@ -34,7 +34,7 @@ jobs:
 
       - name: Check Python and Bash syntax
         run: |
-          python3 -m py_compile re_port.py tests/*.py
+          python3 -m py_compile re_port.py tools/*.py tests/*.py
           bash -n install.sh
 
       - name: Run unit and integration tests
@@ -44,3 +44,44 @@ jobs:
         run: |
           python3 re_port.py --version
           python3 re_port.py --help
+
+  artifacts:
+    runs-on: ubuntu-24.04
+    container: debian:12
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Debian Python
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3
+
+      - name: Require the official Python and zlib versions
+        run: |
+          python3 - <<'PY'
+          import platform
+          import zlib
+          actual = (platform.machine(), platform.python_implementation(), platform.python_version(),
+                    zlib.ZLIB_VERSION, zlib.ZLIB_RUNTIME_VERSION)
+          print(actual)
+          if actual != ("x86_64", "CPython", "3.11.2", "1.2.13", "1.2.13"):
+              raise SystemExit("Unexpected release toolchain")
+          PY
+
+      - name: Check release tag and SHA256SUMS
+        run: |
+          set -eu
+          version=$(python3 re_port.py --version)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "v${version#re.port }"
+          fi
+          python3 -B tools/build_release.py /tmp/first
+          cd /tmp/first
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Verify exact contents, byte-for-byte rebuild and isolated installation
+        run: python3 -B -m unittest discover -s tests -p test_build_release.py -v

@@ -12,6 +12,9 @@ backups/
 # Local exports, release output and private settings
 /backup.json
 /dist/
+/.re_port-*/
+/re_port-*.tar.gz
+/SHA256SUMS
 /.local-archives/
 .env
 .env.*

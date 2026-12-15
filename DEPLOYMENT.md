@@ -6,6 +6,8 @@ simulated network data.
 
 ## Before installation
 
+- [ ] For releases with [checksums](docs/USER_GUIDE.md#verifying-a-download),
+      verify the source and archive before extracting it. Use a fresh directory.
 - [ ] Identify the host, the intended registry and any scheduled commands.
       Confirm whether scripts use custom `--config` or `--registry` paths.
 - [ ] Check Python 3.8+, Bash, `dirname`, `ip`, `ss` and `nft`. Confirm that

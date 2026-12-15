@@ -26,7 +26,7 @@ Ask again after a reboot and you get the same number.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Machine IP and service port] --> B{Already assigned?}
     B -->|Yes| C[Return saved port]
     B -->|No| D[Check host and registry]

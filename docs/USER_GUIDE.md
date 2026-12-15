@@ -16,6 +16,30 @@ you intend to deploy or a trusted checkout. The commands below use the
 default system paths. Replace the documentation addresses with your own.
 The allocation, reservation and adoption examples are independent.
 
+### Verifying a download
+
+The published v0.2.0 release has GitHub source downloads only. For releases
+that include `re_port-X.Y.Z.tar.gz` and `SHA256SUMS`, download both assets
+from the same trusted release into an empty directory. Check that the file
+listed in `SHA256SUMS` is the archive you chose, then run the check.
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+Stop if the check fails. A matching checksum verifies integrity. It cannot
+authenticate the publisher if someone replaced both files. Verify the source
+independently before running any code. GitHub's automatic source downloads
+have different checksums.
+
+Extract the verified archive in a fresh directory and enter the source tree.
+Replace `X.Y.Z` with the release version.
+
+```sh
+tar -xzf re_port-X.Y.Z.tar.gz
+cd re_port-X.Y.Z
+```
+
 ## Installation
 
 For an existing installation, read [Upgrades and uninstallation](#upgrades-and-uninstallation) first.
@@ -404,12 +428,48 @@ locks. The [CI workflow](../.github/workflows/ci.yml) covers Python 3.8–3.14.
 
 ## Release preparation
 
-Check the program version, [changelog](../CHANGELOG.md) and
-[release notes](../RELEASE_NOTES.md) together. Run the tests and verify the
-exact release commit on all supported Python versions. For documentation-only
-pushes, run CI manually. Verify the tag points to that commit, check its CI
-run and confirm the published source archive contains the installer, program
-and configuration template.
+The [builder](../tools/build_release.py) runs offline on Linux with Python
+3.8–3.14 and the standard library. Official builds use Debian 12 amd64,
+CPython 3.11.2 and zlib 1.2.13 (build and runtime). CI rejects other versions
+in the artifacts job. Compare bytes within this environment. Other Python
+or compression library builds may produce different bytes.
+
+From a clean source tree, check `VERSION` in `re_port.py`, the
+[changelog](../CHANGELOG.md) and [release notes](../RELEASE_NOTES.md).
+Run the full tests above, then build and check the archive.
+
+```sh
+python3 -B tools/build_release.py dist
+(cd dist && sha256sum -c SHA256SUMS)
+```
+
+The builder locates sources relative to its script. The destination is
+relative to your working directory unless absolute. Use a new or empty
+directory under an existing trusted parent, without symlinks or `..`.
+The builder reads every listed regular file before writing. It publishes
+the archive and checksum together by renaming a private sibling directory.
+An empty destination is replaced with a directory of mode 0700. A forced
+termination can leave a hidden `.re_port-*` staging directory. Inspect it
+before cleanup and never publish its contents.
+
+The USTAR archive includes the program, configuration template, installer,
+license, documentation, tests and builder. Sorted entries have numeric
+owners 0/0, empty owner names and mode 0644 (0755 for the CLI and installer).
+Tar and gzip timestamps are fixed at 2000-01-01 UTC. Gzip uses level 9
+and omits the original filename.
+
+The [archive tests](../tests/test_build_release.py) verify the exact file list,
+contents and metadata before rebuilding from the unpacked sources. They
+compare both output files byte for byte and run an isolated installation
+and upgrade. No live system paths are used.
+
+Verify all seven Python jobs and the artifacts job for the exact release
+commit. Dispatch CI manually for documentation-only branch pushes. After
+approval, create an annotated `vX.Y.Z` tag on that commit. Check the tag SHA,
+tag CI and the checksum printed by the artifacts job against the local build.
+Publish the reviewed notes manually with only `re_port-X.Y.Z.tar.gz` and
+`SHA256SUMS` as attached assets. Download both again, compare them with
+the local files and [verify the checksum](#verifying-a-download).
 
 ## License
 
