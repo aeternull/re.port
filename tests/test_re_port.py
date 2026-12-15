@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 're.port.py'
+SCRIPT = Path(__file__).resolve().parents[1] / 're_port.py'
 app = runpy.run_path(str(SCRIPT))['main'].__globals__
 IP = '192.0.2.1'
 OTHER = '192.0.2.2'
@@ -302,8 +302,8 @@ class CliTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.registry = Path(tmp.name) / 'registry.json'
-        self.config = Path(tmp.name) / 'config.json'
+        self.registry = Path(tmp.name) / 're_port_registry.json'
+        self.config = Path(tmp.name) / 're_port_config.json'
         self.registry.write_text(json.dumps(legacy()))
         self.config.write_text(json.dumps({'port_max': 10010}))
 
@@ -323,6 +323,27 @@ class CliTests(unittest.TestCase):
         if error:
             self.assertIn(error, err.getvalue())
         return out.getvalue()
+
+    def test_default_paths_refuse_parallel_store_during_migration(self):
+        root = self.registry.parent
+        self.registry = root / 'var/lib/re_port/re_port_registry.json'
+        self.config = root / 'etc/re_port/re_port_config.json'
+        with patch.dict(app, DEFAULT_REGISTRY=self.registry, DEFAULT_CONFIG=self.config):
+            for parent in (self.registry.parent, self.config.parent):
+                for name in ('re.port', '.re_port_migration'):
+                    with self.subTest(parent=parent, name=name):
+                        pending = parent.with_name(name)
+                        pending.mkdir(parents=True)
+                        self.cli('allocate', IP, '22', status=1, error='install.sh')
+                        self.assertFalse(self.registry.parent.exists())
+                        pending.rmdir()
+            for parent in (self.config.parent, self.registry.parent):
+                parent.with_name('re.port').write_text('retired')
+                self.cli('allocate', IP, '22', status=1, error='install.sh')
+                self.assertFalse(self.registry.exists())
+                parent.mkdir()
+            self.cli('allocate', IP, '22')
+            self.assertTrue(self.registry.is_file())
 
     def test_exhausted_pool_preserves_registry(self):
         self.config.write_text(json.dumps({'port_max': 10003}))
@@ -424,21 +445,21 @@ class CliTests(unittest.TestCase):
                 if existing:
                     self.assertEqual(self.config.read_bytes(), original)
                     self.assertEqual(self.config.stat().st_mode & 0o777, 0o640)
-                self.assertEqual(list(self.config.parent.glob('config.json.*')), [])
+                self.assertEqual(list(self.config.parent.glob('re_port_config.json.*')), [])
 
     def test_staging_failure_precedes_config_replacement(self):
         make_temp = tempfile.mkstemp
         before = self.config.stat().st_ino
 
         def fail_registry(**kwargs):
-            if kwargs['prefix'] == 'registry.json.':
+            if kwargs['prefix'] == 're_port_registry.json.':
                 raise OSError('staging failed')
             return make_temp(**kwargs)
 
         with patch('tempfile.mkstemp', side_effect=fail_registry):
             self.cli('import', self.import_source(), status=1, error='staging failed')
         self.assertEqual(self.config.stat().st_ino, before)
-        self.assertEqual(list(self.config.parent.glob('config.json.*')), [])
+        self.assertEqual(list(self.config.parent.glob('re_port_config.json.*')), [])
 
     def test_rollback_failure_reports_backup(self):
         replace = os.replace
@@ -595,8 +616,8 @@ class CliTests(unittest.TestCase):
         self.registry = Path('~/state')
         with patch.dict(os.environ, HOME=str(home)):
             report = json.loads(self.cli('info'))
-            self.assertEqual(report['config'], str(home / 'config.json'))
-            self.assertEqual(report['registry'], str(home / 'registry.json'))
+            self.assertEqual(report['config'], str(home / 're_port_config.json'))
+            self.assertEqual(report['registry'], str(home / 're_port_registry.json'))
             self.assertEqual(json.loads(self.cli('export'))['config']['port_max'], 10010)
 
     def test_read_commands_preserve_legacy_registry(self):

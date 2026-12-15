@@ -54,7 +54,7 @@ so re.port knows which ports belong to which machines.
 
 Run re.port on the Linux host whose ports you want to manage. You'll need
 Python 3.8 or newer, `ip` and `ss` from iproute2, and `nft` from nftables.
-The installer also uses Bash and `install` from coreutils. The program is one
+The installer also uses Bash and `dirname` from coreutils. The program is one
 Python file and uses only the standard library. No pip or virtual environment
 is needed.
 
@@ -71,8 +71,62 @@ The installer puts the executable in `/usr/local/bin/re.port`. The examples
 use `sudo` for access to the private registry and the host's nftables ruleset.
 Run in the host network namespace so the scan sees the intended network.
 
-To upgrade, run `sudo re.port backup` first, then run `sudo ./install.sh` from
-the new checkout. The installer keeps the existing configuration and registry.
+### Upgrading from v0.1.0
+
+Pause scheduled re.port commands and finish interactive sessions. Run
+`sudo re.port backup` with the old CLI and keep a copy outside the data
+directory. From the new checkout, run `sudo ./install.sh`. Verify the paths
+with `sudo re.port info` and review `sudo re.port check` before resuming jobs.
+
+The executable stays at `/usr/local/bin/re.port`. The installer moves both
+default directories, including hidden files, backups and any other contents.
+It renames the following files without rewriting their contents.
+
+| v0.1.0 | v0.2.0 |
+| --- | --- |
+| `/etc/re.port/config.json` | `/etc/re_port/re_port_config.json` |
+| `/var/lib/re.port/registry.json` | `/var/lib/re_port/re_port_registry.json` |
+| `/var/lib/re.port/registry.json.lock` | `/var/lib/re_port/re_port_registry.json.lock` |
+| `/var/lib/re.port/backups/` | `/var/lib/re_port/backups/` |
+
+Ownership, permissions, the lock inode and registry schema 1 are preserved.
+Update any scripts that pass the old paths explicitly. Custom paths outside
+these directories are left alone. Check relative symlinks in extra files
+after the move. Keep the small marker files at the former directory paths.
+During migration, the installer atomically exchanges each old directory
+with a regular file. It records the target path and directory inode so a
+retry can identify the staged tree. The file also blocks old processes from
+recreating the directory, even if they opened the lock before the upgrade.
+Discard output from any v0.1.0 command still running during migration.
+
+- **Busy.** Another installer or CLI holds the lock. Retry when it exits.
+- **Conflict.** If both directories exist for either location, the installer
+  stops, even if one is empty. It also rejects symlinks at managed paths.
+  Back up both trees and compare them before moving the unwanted tree aside.
+  Never delete a lock file to bypass a conflict.
+- **Interrupted upgrade.** Leave the markers and any `.re_port_migration`
+  entries under `/etc` or `/var/lib` in place. Correct the reported error and
+  rerun the same installer. It resumes the move and replaces the executable
+  last. The old CLI may be unavailable until this completes.
+
+### Filesystem requirements and rollback
+
+Upgrades use [Linux renameat2](https://man7.org/linux/man-pages/man2/rename.2.html)
+through the C library (Linux 3.15 or later, glibc 2.28 or another libc exposing
+the function). Both filesystems must support `RENAME_EXCHANGE` between a file
+and directory and `RENAME_NOREPLACE`. The installer probes these operations
+before moving either legacy tree. Fresh installs skip the probes. Separate
+filesystems for `/etc` and `/var/lib` are fine. Each move stays in its own
+parent directory. Direct mount points and some overlay directories may still
+refuse renames. The two trees do not move in a single transaction.
+
+**There is no automatic downgrade.** On a migrated host the marker files
+block the v0.1.0 installer. A fresh v0.2.0 installation has no legacy
+directories to retire, so running v0.1.0 can create a separate empty registry.
+Do not remove markers or run the old installer over v0.2.0. If rollback is
+necessary, stop all writers, preserve the current trees and restore a
+consistent pre-upgrade snapshot of the executable and both directories.
+Reconcile assignments made after that snapshot before resuming service.
 
 ## Bringing existing forwards into the registry
 
@@ -200,14 +254,14 @@ status 1 and print diagnostics to standard error.
 
 | Default path | Purpose |
 | --- | --- |
-| `/etc/re.port/config.json` | Allocation policy, overridable with `--config FILE`. |
-| `/var/lib/re.port/registry.json` | Persistent assignments, overridable with `--registry FILE`. |
-| `/var/lib/re.port/registry.json.lock` | Exclusive lock shared by processes using this registry. |
-| `/var/lib/re.port/backups/` | Backups beside the registry. |
+| `/etc/re_port/re_port_config.json` | Allocation policy, overridable with `--config FILE`. |
+| `/var/lib/re_port/re_port_registry.json` | Persistent assignments, overridable with `--registry FILE`. |
+| `/var/lib/re_port/re_port_registry.json.lock` | Exclusive lock shared by processes using this registry. |
+| `/var/lib/re_port/backups/` | Backups beside the registry. |
 
 ### Configuration
 
-The [default configuration](config.json) is also used when the file is absent.
+The [default configuration](re_port_config.json) is also used when the file is absent.
 
 ```json
 {
@@ -224,7 +278,7 @@ maximum of 65535. `block_size` is the default for `reserve`. For example, set
 
 Configuration exclusions and registry exclusions are combined. Use the config
 file for exclusions you expect to change. There is no `unexclude` command in
-v0.1.0. Changing the allocation policy leaves existing mappings in place.
+v0.2.0. Changing the allocation policy leaves existing mappings in place.
 
 ### Registry format
 

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed the Python source to `re_port.py` and the configuration template
+  to `re_port_config.json`. The CLI is still `re.port`.
+- Moved the default configuration to `/etc/re_port/re_port_config.json` and
+  the registry to `/var/lib/re_port/re_port_registry.json`. Schema 1 is unchanged.
+
+### Added
+
+- [Resumable upgrades from v0.1.0](README.md#upgrading-from-v010) preserve
+  ownership, permissions, locks, backups and other files. The installer
+  refuses conflicting directories and busy locks.
+
 ## [0.1.0] - 2026-12-12
 
 First public release of re.port for Linux.

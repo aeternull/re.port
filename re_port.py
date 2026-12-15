@@ -12,11 +12,11 @@ import socket
 import sys
 import tempfile
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 SCHEMA_VERSION = 1
 
-DEFAULT_REGISTRY = Path('/var/lib/re.port/registry.json')
-DEFAULT_CONFIG = Path('/etc/re.port/config.json')
+DEFAULT_REGISTRY = Path('/var/lib/re_port/re_port_registry.json')
+DEFAULT_CONFIG = Path('/etc/re_port/re_port_config.json')
 PORT_MIN = 10000
 PORT_MAX = 65535
 BLOCK_SIZE = 512
@@ -676,6 +676,14 @@ def main():
             parser.error(f"{flag} is only supported by {', '.join(owners)}")
     try:
         path, config_path, lock_path = storage_paths(args.registry, args.config)
+        # Running the new script directly must not create a second default store.
+        for selected, default in ((path, DEFAULT_REGISTRY), (config_path, DEFAULT_CONFIG)):
+            if selected == default:
+                parent = default.parent
+                legacy = parent.with_name('re.port')
+                if (legacy.is_dir() or parent.with_name('.re_port_migration').exists()
+                        or (legacy.exists() and not parent.is_dir())):
+                    raise ValueError('Legacy data or unfinished migration. Run install.sh first.')
         path.parent.mkdir(parents=True, exist_ok=True)
         with lock_path.open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

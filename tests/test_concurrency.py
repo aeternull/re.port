@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 're.port.py'
+SCRIPT = Path(__file__).resolve().parents[1] / 're_port.py'
 
 
 def allocate(registry, config, ip, waiting):
@@ -45,8 +45,8 @@ class ConcurrencyTests(unittest.TestCase):
     def run_workers(self, addresses):
         ctx = multiprocessing.get_context('spawn')
         with tempfile.TemporaryDirectory() as tmp:
-            registry = Path(tmp) / 'registry.json'
-            config = Path(tmp) / 'config.json'
+            registry = Path(tmp) / 're_port_registry.json'
+            config = Path(tmp) / 're_port_config.json'
             config.write_text(json.dumps({'port_max': 10003}))
             workers = []
             try:

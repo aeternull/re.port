@@ -28,7 +28,7 @@ jobs:
 
       - name: Check Python and Bash syntax
         run: |
-          python3 -m py_compile re.port.py tests/*.py
+          python3 -m py_compile re_port.py tests/*.py
           bash -n install.sh
 
       - name: Run unit and integration tests
@@ -36,5 +36,5 @@ jobs:
 
       - name: Check CLI entry points
         run: |
-          python3 re.port.py --version
-          python3 re.port.py --help
+          python3 re_port.py --version
+          python3 re_port.py --help

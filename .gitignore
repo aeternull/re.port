@@ -4,5 +4,7 @@ __pycache__/
 .pytest_cache/
 registry.json
 registry.json.lock
+re_port_registry.json
+re_port_registry.json.lock
 backups/
 *.log
