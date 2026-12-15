@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Changed
 
 - Renamed the Python source to `re_port.py` and the configuration template
@@ -14,6 +16,14 @@
 - [Resumable upgrades from v0.1.0](README.md#upgrading-from-v010) preserve
   ownership, permissions, locks, backups and other files. The installer
   refuses conflicting directories and busy locks.
+- The CLI blocks creation of a parallel default store when migration is
+  incomplete. Marker files prevent old clients from recreating retired paths.
+
+### Upgrade requirements
+
+Migration requires Linux `renameat2` support in libc and on both filesystems.
+Update scripts that pass the old paths explicitly. Automatic downgrade is
+unsupported.
 
 ## [0.1.0] - 2026-12-12
 
@@ -40,5 +50,6 @@ First public release of re.port for Linux.
 Registry schema 1 supports older registries without a `schema_version` field
 and machine records without `aliases`.
 
-[Unreleased]: https://github.com/aeternull/re.port/compare/v0.1.0...main
+[Unreleased]: https://github.com/aeternull/re.port/compare/v0.2.0...main
+[0.2.0]: https://github.com/aeternull/re.port/releases/tag/v0.2.0
 [0.1.0]: https://github.com/aeternull/re.port/releases/tag/v0.1.0

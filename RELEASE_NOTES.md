@@ -1,64 +1,46 @@
-# re.port v0.1.0
+# re.port v0.2.0
 
-The first public release of re.port gives Linux hosts a persistent record of
-which external port belongs to each service. Ask for the same machine and
-internal port again and you'll get the same assignment, even after a reboot.
+**The command stays `re.port`. The default storage paths change.** The
+installer moves existing data to the new locations without rewriting JSON.
+Registry schema 1 remains unchanged.
 
-I started with a small script for the Incus containers on my VPS and home
-server. These days, re.port checks what the host is already using before
-picking a port. It works independently of the tools you use to run your
-services and leaves forwarding and firewall rules in your hands.
+| File | Previous path | New path |
+| --- | --- | --- |
+| Configuration | `/etc/re.port/config.json` | `/etc/re_port/re_port_config.json` |
+| Registry | `/var/lib/re.port/registry.json` | `/var/lib/re_port/re_port_registry.json` |
 
-## Highlights
+The registry lock, backups and other files move with their directories.
+Ownership and permissions are preserved. If you run the source directly,
+use `re_port.py`. The configuration template is now `re_port_config.json`.
 
-- Allocate single ports or contiguous ranges. Reserve a block for a machine
-  or exclude ports you want to manage separately.
-- Bring existing forwards into the registry with `adopt`. Link a machine's
-  IPv4 and IPv6 addresses so both share the same assignments.
-- Compare assignments with listening sockets, nftables DNAT and redirect
-  rules, exclusions and the kernel's ephemeral range. Use `check --json` in
-  scripts and inspect `potential_conflicts`.
-- Back up the registry and effective configuration together. Preview a
-  restore with `import FILE --dry-run`.
+## Upgrading
 
-## Getting started
+1. Pause scheduled commands and let running commands finish. Run
+   `sudo re.port backup` with the old CLI and keep a copy outside the data directory.
+2. Run `sudo ./install.sh` from the v0.2.0 source directory.
+3. Update scripts that specify the previous paths. Run `sudo re.port info`
+   and `sudo re.port check` before resuming scheduled commands.
 
-On the Linux host, install Python 3.8 or newer, iproute2 and nftables. The
-installer also needs Bash and coreutils. Extract the release source archive
-and run the following commands from its root directory.
+If the lock is busy, retry when the CLI is idle. If both old and new
+directories exist, the installer stops. Back up and compare both trees
+before resolving the conflict. After an interruption, leave staging entries
+and markers in place and rerun the installer.
 
-```sh
-sudo ./install.sh
-re.port --version
-sudo re.port info
-sudo re.port scan
-```
+## Compatibility and recovery
 
-For a new service, try `sudo re.port allocate 192.0.2.10 22` with your own
-machine's IP. If the service already has an external port, use `adopt`
-instead. See the [README](https://github.com/aeternull/re.port/blob/v0.1.0/README.md)
-for examples and recovery instructions.
+Migration requires a C library exposing Linux `renameat2` and filesystems
+supporting atomic exchange and no-replace operations. The installer probes
+both locations before moving legacy data.
 
-## Upgrading from a development copy
+Keep the small files at the former directory paths. They prevent old clients
+from recreating a separate registry. There is no automatic downgrade.
+See the [upgrade and rollback guide](https://github.com/aeternull/re.port/blob/v0.2.0/README.md#upgrading-from-v010)
+before reverting.
 
-Back up your current registry and configuration before installing. The
-installer keeps existing files. Registry schema 1 remains in use, including
-support for older registries without a version field or address aliases.
-Validation now rejects duplicate JSON keys and incorrectly typed fields.
+## Verification
 
-Use full option names in scripts. The CLI rejects misplaced arguments that
-earlier copies could silently ignore. Use `reserve IP --size N` to specify a
-block size.
+A live VPS migration from a pre-release build using schema 1 preserved all
+five machines and twelve port mappings, along with the configuration,
+registry, backups and lock file. The post-upgrade check found no conflicts.
 
-## Known limitations
-
-- An external port number is shared across protocols and address families.
-  A reservation coordinates re.port users but cannot stop other processes
-  from binding the port.
-- A scan reflects the visible ruleset at that moment. Complex NAT expressions
-  may stop a scan. A matching rule alone cannot confirm service reachability.
-- `adopt` skips live network checks. Run `check` afterwards. An adopted
-  ephemeral port can prevent a later import.
-- Import attempts to roll back a failed registry replacement. A crash between
-  the two file replacements can still leave the files out of sync. Keep the
-  automatic backup until you've verified the result.
+[Compare v0.1.0 with v0.2.0](https://github.com/aeternull/re.port/compare/v0.1.0...v0.2.0)
