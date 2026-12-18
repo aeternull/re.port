@@ -6,10 +6,25 @@
 
 - A [source release builder](docs/USER_GUIDE.md#release-preparation) and
   CI checks for archive contents, reproducibility, checksums and installation.
+- Explicit directory entries with mode 0755 in source archives.
+- Regression checks for previous CLI versions, installed execution, manual
+  removal and reinstallation. CI treats Python test warnings as errors.
 
 ### Changed
 
+- Moved default storage to `/etc/re-port/` and `/var/lib/re-port/`.
+  [Direct upgrades](docs/USER_GUIDE.md#upgrades-and-uninstallation) from
+  v0.1.0 and v0.2.0 preserve schema 1, the lock inode and historical markers.
+  Both retired names are reserved even on new installations. Use the installer
+  before accessing managed paths. Check the filesystem and recovery requirements.
 - Standardized the documentation and CI workflow across the re.* series.
+
+### Fixed
+
+- Stop installation if dependencies, source location or inputs cannot be verified.
+- Publish backups without overwriting existing names, including concurrent
+  collisions. A failed backup prevents import from replacing either file.
+- Reject ambiguous storage generations and unexpected changes during recovery.
 
 ## [0.2.0] - 2026-12-15
 

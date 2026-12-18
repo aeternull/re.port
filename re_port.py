@@ -15,8 +15,8 @@ import tempfile
 VERSION = '0.2.0'
 SCHEMA_VERSION = 1
 
-DEFAULT_REGISTRY = Path('/var/lib/re_port/re_port_registry.json')
-DEFAULT_CONFIG = Path('/etc/re_port/re_port_config.json')
+DEFAULT_REGISTRY = Path('/var/lib/re-port/re_port_registry.json')
+DEFAULT_CONFIG = Path('/etc/re-port/re_port_config.json')
 PORT_MIN = 10000
 PORT_MAX = 65535
 BLOCK_SIZE = 512
@@ -537,10 +537,106 @@ def backup(path, data, cfg):
     from datetime import datetime, timezone
     directory = path.parent / 'backups'
     directory.mkdir(mode=0o700, exist_ok=True)
+    if directory.is_symlink():
+        raise ValueError(f'Unexpected backup directory link: {directory}')
     sync_directory(directory.parent)
-    dest = directory / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ') + '.json')
-    save(dest, bundle(data, cfg))
-    return dest
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
+    content = json_bytes(bundle(data, cfg))
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as out:
+        tmp = Path(out.name)
+        try:
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+            for index in range(1000):
+                suffix = f'-{index}' if index else ''
+                dest = directory / f'{stamp}{suffix}.json'
+                try:
+                    os.link(tmp, dest)
+                except FileExistsError:
+                    continue
+                sync_directory(directory)
+                return dest
+            raise FileExistsError(f'No unused backup name for {stamp}')
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def retirement_marker(target, old, origin, inode):
+    if old == 're.port' and origin == 'chain':
+        return f're.port data moved to {target.with_name("re_port")} (inode {inode})\n'.encode()
+    moved = old == origin or (origin == 'chain' and old == 're_port')
+    action = 'data moved' if moved else 'name reserved'
+    return f'{old} {action} for {target} (inode {inode})\n'.encode()
+
+
+def installed_origin(target):
+    inode = target.lstat().st_ino
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError(f'Unexpected directory at {target}')
+    markers = {}
+    for old in ('re.port', 're_port'):
+        marker = target.with_name(old)
+        if marker.is_symlink() or not marker.is_file():
+            raise ValueError(f'Expected retirement marker at {marker}')
+        markers[old] = marker.read_bytes()
+    for origin in ('fresh', 're.port', 're_port', 'chain'):
+        if all(data == retirement_marker(target, old, origin, inode)
+               for old, data in markers.items()):
+            return origin
+    raise ValueError(f'Unverified retirement markers for {target}')
+
+
+def check_installation(path, config_path, lock_path=None, requested=()):
+    """Validate managed storage and report whether the lock must already exist."""
+    # Match both the caller's spelling and the resolved storage paths. Marker
+    # contents use the original installation names, even on a symlinked /var.
+    defaults = (DEFAULT_REGISTRY.parent, DEFAULT_CONFIG.parent)
+    try:
+        canonical = tuple(root.parent.resolve() / root.name for root in defaults)
+        resolved = tuple(root.resolve() for root in canonical)
+    except RuntimeError as exc:
+        raise ValueError(f'Cannot resolve system storage: {exc}') from exc
+    if lock_path is None:
+        requested = (path, config_path)
+        path, config_path, lock_path = storage_paths(*requested)
+    selected_paths = (*requested, path, config_path, lock_path)
+    managed = False
+    for root in set(defaults + canonical + resolved):
+        for selected in selected_paths:
+            if selected == root:
+                raise ValueError(f'Expected a file below {root}')
+            if root.parent in selected.parents:
+                first = selected.relative_to(root.parent).parts[0]
+                if first in ('re.port', 're_port', '.re-port-install', '.re_port_migration',
+                             '.re-port-migration') or first.startswith('.re-port-new.'):
+                    raise ValueError(f'Retired or reserved path {selected}. Check install.sh')
+                if first == root.name:
+                    managed = True
+    if not managed:
+        return False
+    try:
+        if os.path.lexists(defaults[0].with_name('.re-port-install')):
+            raise ValueError('Pending installation')
+        for root in defaults:
+            for name in ('.re_port_migration', '.re-port-migration'):
+                if os.path.lexists(root.with_name(name)):
+                    raise ValueError('Pending migration')
+            installed_origin(root)
+        default_lock = Path(str(DEFAULT_REGISTRY) + '.lock')
+        for entry in (DEFAULT_CONFIG, DEFAULT_REGISTRY, default_lock):
+            if entry.is_symlink():
+                raise ValueError(f'Unexpected link at {entry}')
+        if not default_lock.is_file():
+            raise ValueError(f'Missing or invalid registry lock at {default_lock}')
+        canonical_lock = canonical[0] / default_lock.name
+        if canonical_lock in (path, config_path):
+            raise ValueError('The default registry lock cannot be used as data')
+        if path == canonical[0] / DEFAULT_REGISTRY.name and lock_path != canonical_lock:
+            raise ValueError('Unexpected system registry lock path')
+        return lock_path == canonical_lock
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'Unverified default storage. Check paths and run install.sh: {exc}') from exc
 
 
 def storage_paths(registry, config):
@@ -676,17 +772,15 @@ def main():
             parser.error(f"{flag} is only supported by {', '.join(owners)}")
     try:
         path, config_path, lock_path = storage_paths(args.registry, args.config)
-        # Running the new script directly must not create a second default store.
-        for selected, default in ((path, DEFAULT_REGISTRY), (config_path, DEFAULT_CONFIG)):
-            if selected == default:
-                parent = default.parent
-                legacy = parent.with_name('re.port')
-                if (legacy.is_dir() or parent.with_name('.re_port_migration').exists()
-                        or (legacy.exists() and not parent.is_dir())):
-                    raise ValueError('Legacy data or unfinished migration. Run install.sh first.')
+        requested = (args.registry.expanduser().absolute(), args.config.expanduser().absolute())
+        system_lock = check_installation(path, config_path, lock_path, requested)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with lock_path.open('a') as lock:
+        mode = 'r+' if system_lock else 'a'
+        with lock_path.open(mode) as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            check_installation(path, config_path, lock_path, requested)
+            if not os.path.samestat(os.fstat(lock.fileno()), lock_path.stat()):
+                raise ValueError('Registry lock changed while waiting')
             cfg = read_json(config_path) if config_path.exists() else {}
             bounds = validate_config(cfg)
             data = read_json(path) if path.exists() else {'machines': {}, 'excluded': []}

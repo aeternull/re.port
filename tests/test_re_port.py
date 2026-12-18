@@ -1,7 +1,9 @@
 """Regression tests for the standalone Linux allocator."""
 
+import concurrent.futures
 import contextlib
 import copy
+import datetime
 import io
 import json
 import os
@@ -326,11 +328,11 @@ class CliTests(unittest.TestCase):
 
     def test_default_paths_refuse_parallel_store_during_migration(self):
         root = self.registry.parent
-        self.registry = root / 'var/lib/re_port/re_port_registry.json'
-        self.config = root / 'etc/re_port/re_port_config.json'
+        self.registry = root / 'var/lib/re-port/re_port_registry.json'
+        self.config = root / 'etc/re-port/re_port_config.json'
         with patch.dict(app, DEFAULT_REGISTRY=self.registry, DEFAULT_CONFIG=self.config):
             for parent in (self.registry.parent, self.config.parent):
-                for name in ('re.port', '.re_port_migration'):
+                for name in ('re.port', 're_port', '.re_port_migration', '.re-port-migration'):
                     with self.subTest(parent=parent, name=name):
                         pending = parent.with_name(name)
                         pending.mkdir(parents=True)
@@ -342,8 +344,141 @@ class CliTests(unittest.TestCase):
                 self.cli('allocate', IP, '22', status=1, error='install.sh')
                 self.assertFalse(self.registry.exists())
                 parent.mkdir()
+            self.cli('allocate', IP, '22', status=1, error='install.sh')
+            for parent in (self.config.parent, self.registry.parent):
+                for old in ('re.port', 're_port'):
+                    parent.with_name(old).write_bytes(
+                        app['retirement_marker'](parent, old, 'fresh', parent.stat().st_ino))
+            plan = self.registry.parent.with_name('.re-port-install')
+            plan.touch()
+            self.cli('allocate', IP, '22', status=1, error='install.sh')
+            self.assertFalse(self.registry.exists())
+            plan.unlink()
+            self.cli('allocate', IP, '22', status=1)
+            lock = Path(str(self.registry) + '.lock')
+            self.assertFalse(lock.exists())
+            lock.touch()
             self.cli('allocate', IP, '22')
             self.assertTrue(self.registry.is_file())
+            for name in ('re.port', 're_port', '.re-port-install', '.re-port-migration'):
+                with self.assertRaises(ValueError):
+                    app['check_installation'](self.registry.parent.with_name(name), self.config)
+
+    @contextlib.contextmanager
+    def linked_defaults(self):
+        base = self.registry.parent
+        for parent in ('etc', 'var'):
+            physical = base / ('real-' + parent)
+            physical.mkdir()
+            (base / parent).symlink_to(physical, target_is_directory=True)
+        registry = base / 'var/lib/re-port/re_port_registry.json'
+        config = base / 'etc/re-port/re_port_config.json'
+        for root in (registry.parent, config.parent):
+            root.mkdir(parents=True)
+            for old in ('re.port', 're_port'):
+                root.with_name(old).write_bytes(
+                    app['retirement_marker'](root, old, 'chain', root.stat().st_ino))
+        lock = Path(str(registry) + '.lock')
+        lock.touch()
+        with patch.dict(app, DEFAULT_REGISTRY=registry, DEFAULT_CONFIG=config):
+            yield registry, config, lock
+
+    def test_linked_parents_missing_lock_never_created(self):
+        with self.linked_defaults() as (registry, config, lock):
+            alias = self.registry.parent / 'alias'
+            alias.symlink_to(registry.parent.resolve())
+            lock.unlink()
+            for selected in (registry, registry.resolve(), alias / registry.name):
+                with self.subTest(path=selected):
+                    self.registry = selected
+                    self.cli('allocate', IP, '22', status=1)
+                    self.assertFalse(lock.exists())
+                    self.assertFalse(registry.exists())
+
+    def test_linked_parents_lock_removed_between_check_and_open(self):
+        with self.linked_defaults() as (registry, config, lock):
+            self.registry, self.config = registry.resolve(), config.resolve()
+            original = Path.open
+
+            def remove_before_open(path, *args, **kwargs):
+                if path == lock.resolve():
+                    lock.unlink()
+                return original(path, *args, **kwargs)
+
+            with patch.object(Path, 'open', remove_before_open):
+                self.cli('allocate', IP, '22', status=1)
+            self.assertFalse(lock.exists())
+            self.assertFalse(registry.exists())
+
+    def test_linked_parents_reserved_paths_and_default_lock_as_data(self):
+        with self.linked_defaults() as (registry, _, lock):
+            for selected in (lock.resolve(), registry.parent.resolve().with_name('re.port'),
+                             registry.parent.resolve().with_name('re_port')):
+                with self.subTest(path=selected):
+                    self.registry = selected
+                    self.cli('info', status=1, error='install.sh')
+                    self.assertFalse(Path(str(selected) + '.lock').exists())
+
+    def test_external_registry_needs_lock_for_standard_config(self):
+        with self.linked_defaults() as (_, config, lock):
+            lock.unlink()
+            for selected in (config, config.resolve()):
+                with self.subTest(path=selected):
+                    self.config = selected
+                    self.cli('info', status=1)
+                    self.assertFalse(lock.exists())
+                    self.assertFalse(Path(str(self.registry) + '.lock').exists())
+            lock.touch()
+            self.cli('info')
+            self.assertTrue(Path(str(self.registry) + '.lock').is_file())
+
+    def test_linked_parents_pending_and_external_storage(self):
+        with self.linked_defaults() as (registry, config, lock):
+            external = self.registry, self.config
+            alias = self.registry.parent / 'alias'
+            alias.symlink_to(registry.parent.resolve())
+            for pending in (registry.parent.with_name('.re-port-install'),
+                            config.parent.with_name('.re_port_migration'),
+                            registry.parent.with_name('.re-port-migration')):
+                pending.touch()
+                for pair in ((registry.resolve(), external[1]), (external[0], config.resolve()),
+                             (alias / registry.name, config.resolve())):
+                    with self.subTest(pending=pending, paths=pair):
+                        self.registry, self.config = pair
+                        self.cli('allocate', IP, '22', status=1, error='install.sh')
+                        self.assertFalse(registry.exists())
+                self.registry, self.config = external
+                self.cli('info')
+                pending.unlink()
+
+    def test_linked_parents_keep_historical_marker_spelling(self):
+        with self.linked_defaults() as (registry, config, lock):
+            self.registry, self.config = registry.resolve(), config.resolve()
+            before = lock.stat()
+            self.cli('allocate', IP, '22')
+            self.assertTrue(os.path.samestat(before, lock.stat()))
+            registry.parent.with_name('re.port').write_text('unknown history')
+            self.cli('info', status=1, error='install.sh')
+
+    def test_linked_parents_recheck_pending_after_flock(self):
+        with self.linked_defaults() as (registry, config, _):
+            self.registry, self.config = registry, config
+            flock = app['fcntl'].flock
+
+            def interrupt(fd, mode):
+                flock(fd, mode)
+                registry.parent.with_name('.re-port-install').touch()
+
+            with patch.object(app['fcntl'], 'flock', interrupt):
+                self.cli('allocate', IP, '22', status=1, error='install.sh')
+            self.assertFalse(registry.exists())
+
+    def test_external_lock_alias_cannot_recreate_default_lock(self):
+        with self.linked_defaults() as (_, _, lock):
+            lock.unlink()
+            Path(str(self.registry) + '.lock').symlink_to(lock.resolve())
+            self.cli('info', status=1)
+            self.assertFalse(lock.exists())
 
     def test_exhausted_pool_preserves_registry(self):
         self.config.write_text(json.dumps({'port_max': 10003}))
@@ -419,6 +554,54 @@ class CliTests(unittest.TestCase):
         source = self.registry.with_name('import.json')
         source.write_text(json.dumps(app['bundle'](legacy(), {'port_max': 20000})))
         return str(source)
+
+    def test_atomic_concurrent_backup_collision(self):
+        class Fixed(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2020, 1, 1, tzinfo=tz)
+
+        directory = self.registry.parent / 'backups'
+        directory.mkdir()
+        original = directory / '20200101T000000.000000Z.json'
+        original.write_bytes(b'preserve this backup')
+
+        def create(n):
+            return app['backup'](self.registry, legacy(), {'block_size': n})
+
+        with patch.object(datetime, 'datetime', Fixed), concurrent.futures.ThreadPoolExecutor(6) as pool:
+            paths = list(pool.map(create, range(1, 13)))
+        self.assertEqual(len(set(paths)), 12)
+        self.assertEqual(len(list(directory.iterdir())), 13)
+        self.assertEqual(original.read_bytes(), b'preserve this backup')
+        for n, path in enumerate(paths, 1):
+            self.assertEqual(json.loads(path.read_bytes())['config']['block_size'], n)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_backup_collision_exhaustion_blocks_import(self):
+        before = [p.read_bytes() for p in (self.config, self.registry)]
+        with patch('os.link', side_effect=FileExistsError) as link:
+            self.cli('import', self.import_source(), status=1, error='No unused backup name')
+        self.assertEqual(link.call_count, 1000)
+        self.assertEqual(before, [p.read_bytes() for p in (self.config, self.registry)])
+        self.assertFalse(any((self.registry.parent / 'backups').iterdir()))
+
+    def test_failed_backup_blocks_import(self):
+        before = [p.read_bytes() for p in (self.config, self.registry)]
+        for op in ('os.link', 'os.fsync'):
+            with self.subTest(op=op), patch(op, side_effect=OSError('backup failure')):
+                out = self.cli('import', self.import_source(), status=1, error='backup failure')
+                self.assertNotIn('Import completed', out)
+                self.assertEqual(before, [p.read_bytes() for p in (self.config, self.registry)])
+                self.assertFalse(any((self.registry.parent / 'backups').iterdir()))
+
+    def test_external_custom_paths_ignore_default_migration(self):
+        root = self.registry.parent / 'defaults'
+        root.mkdir()
+        (root / '.re-port-install').touch()
+        with patch.dict(app, DEFAULT_REGISTRY=root / 're-port/reg', DEFAULT_CONFIG=root / 're-port/cfg'):
+            self.cli('allocate', IP, '80')
+        self.assertFalse((root / 're-port').exists())
 
     def test_registry_replace_failure_restores_config(self):
         replace = os.replace

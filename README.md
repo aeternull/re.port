@@ -50,8 +50,9 @@ server. Here's one possible set of assignments.
 
 ## Requirements
 
-- Linux with Python 3.8 or newer, `ip` and `ss` from iproute2, and `nft` from nftables.
-- Bash and `dirname` from coreutils for installation.
+- Linux with Python 3.8 or newer. CI covers Python 3.8–3.14.
+- `ip` and `ss` from iproute2, and `nft` from nftables.
+- Bash, `dirname` and [filesystem support](docs/USER_GUIDE.md#filesystem-requirements-and-rollback) for installation.
 - Access to the host's network namespace, nftables ruleset and registry.
 
 re.port is a single Python file. It uses only the standard library.
@@ -60,8 +61,11 @@ re.port is a single Python file. It uses only the standard library.
 
 ### 1. Install
 
-For a fresh installation, run these commands on the host. If you're upgrading,
-[back up your registry first](docs/USER_GUIDE.md#upgrades-and-uninstallation).
+For a fresh installation of the published v0.2.0 release, run these commands
+on the host. For upgrades, [back up first](docs/USER_GUIDE.md#upgrades-and-uninstallation).
+The development installer moves both v0.1.0 and v0.2.0 defaults to
+`/etc/re-port/` and `/var/lib/re-port/`. The v0.2.0 tag still uses `re_port`
+directories. Never run an older installer over a newer installation.
 
 ```sh
 git clone --branch v0.2.0 https://github.com/aeternull/re.port.git
@@ -148,6 +152,6 @@ DNAT. You don't need Incus to use it.
 
 ## Documentation
 
-[Full user guide](docs/USER_GUIDE.md) · [Configuration](docs/USER_GUIDE.md#configuration) ·
+[Full user guide](docs/USER_GUIDE.md) · [Configuration](docs/USER_GUIDE.md#configuration-and-registry) ·
 [Upgrades](docs/USER_GUIDE.md#upgrades-and-uninstallation) · [Recovery](docs/USER_GUIDE.md#backup-and-recovery) ·
 [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)

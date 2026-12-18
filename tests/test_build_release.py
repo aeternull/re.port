@@ -54,20 +54,27 @@ class ReleaseTests(unittest.TestCase):
 
         tree = self.work / prefix
         with tarfile.open(archive, "r:gz") as source:
-            self.assertEqual(source.getnames(), [prefix + "/" + n for n in EXPECTED])
-            for name, member in zip(EXPECTED, source.getmembers()):
-                self.assertEqual(member.type, tarfile.REGTYPE)
+            directories = [prefix, prefix + "/docs", prefix + "/tests", prefix + "/tools"]
+            expected = sorted(directories + [prefix + "/" + n for n in EXPECTED])
+            self.assertEqual(source.getnames(), expected)
+            for member in source.getmembers():
                 self.assertFalse(member.pax_headers)
                 self.assertEqual((member.uid, member.gid, member.uname, member.gname),
                                  (0, 0, "", ""))
                 self.assertEqual(member.mtime, 946684800)
+                if member.name in directories:
+                    self.assertEqual((member.type, member.mode, member.size),
+                                     (tarfile.DIRTYPE, 0o755, 0))
+                    (self.work / member.name).mkdir()
+                    continue
+                self.assertEqual(member.type, tarfile.REGTYPE)
+                name = member.name[len(prefix) + 1:]
                 mode = 0o755 if name in ("install.sh", "re_port.py") else 0o644
                 self.assertEqual(member.mode, mode)
                 data = source.extractfile(member).read()
                 self.assertEqual(data, (ROOT / name).read_bytes())
                 # Use only independently listed paths, never tar-supplied paths.
                 target = tree / name
-                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 target.chmod(mode)
                 os.utime(target, (100, 100))
@@ -80,7 +87,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(subprocess.check_output([str(tree / "re_port.py"), "--version"],
                                                  cwd=tree, text=True).strip(), "re.port " + version)
         subprocess.run([sys.executable, "-B", "-m", "unittest",
-                        "test_install.InstallTests.test_install_and_upgrade"],
+                        "test_install.InstallTests.test_install_and_upgrade",
+                        "test_install.InstallTests.test_installed_removal_and_reinstall"],
                        cwd=tree / "tests", check=True)
 
     def test_invalid_inputs_before_staging(self):

@@ -10,14 +10,18 @@ simulated network data.
       verify the source and archive before extracting it. Use a fresh directory.
 - [ ] Identify the host, the intended registry and any scheduled commands.
       Confirm whether scripts use custom `--config` or `--registry` paths.
-- [ ] Check Python 3.8+, Bash, `dirname`, `ip`, `ss` and `nft`. Confirm that
+- [ ] Check Linux, Python 3.8 or newer, Bash, `dirname`, `ip`, `ss` and `nft`. Confirm that
       the account running re.port can read the ruleset and access its state.
 - [ ] For an upgrade, pause scheduled calls and finish interactive sessions.
       Run `sudo re.port backup` with the old CLI. Copy the backup off the host
-      and preserve a matching snapshot of the executable and both data trees.
-- [ ] Before moving from v0.1.0, review the [path changes and filesystem
-      requirements](docs/USER_GUIDE.md#upgrading-from-v010). Resolve any
-      competing old and new directories before installing.
+      and preserve a matching filesystem snapshot of the executable, configuration,
+      state, markers and file metadata. Record device and inode numbers for
+      both directories and the lock. Include external custom paths.
+- [ ] For this development revision check [filesystem support](docs/USER_GUIDE.md#filesystem-requirements-and-rollback)
+      before clean installs and upgrades. Review [direct upgrades](docs/USER_GUIDE.md#upgrades-and-uninstallation)
+      from v0.1.0 and v0.2.0. Inventory `re.port`, `re_port` and `re-port` under
+      both `/etc` and `/var/lib`. Stop on competing trees or unknown markers.
+      Never run an older installer against the new layout.
 
 ## Install and verify
 
@@ -37,8 +41,13 @@ sudo re.port check --json
 
 - [ ] Verify ownership and permissions on the [configuration and registry
       paths](docs/USER_GUIDE.md#configuration-and-registry). After migration,
-      confirm that backups and the lock moved and that the old directory
-      paths now contain markers. Update scripts with explicit paths.
+      compare the lock device and inode, backup contents and assignments with
+      the snapshot. Confirm the new defaults in `/etc/re-port/` and
+      `/var/lib/re-port/` and check both retired names under each parent.
+      Update scripts with explicit paths. Test external paths separately.
+- [ ] On interruption preserve `/var/lib/.re-port-install`, all staging
+      entries, locks and markers. Follow [recovery instructions](docs/USER_GUIDE.md#interrupted-installation)
+      before retrying. Do not repair marker inodes by hand.
 - [ ] Investigate unexpected host changes before accepting them. Compare
       the socket, NAT, ephemeral and excluded ports with the host's policy.
 - [ ] For existing forwards missing from the registry, confirm each target

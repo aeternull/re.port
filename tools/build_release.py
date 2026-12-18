@@ -62,12 +62,21 @@ def write_archive(path, prefix, sources):
     ) as compressed, tarfile.open(
         fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT
     ) as archive:
-        for name, data in sorted(sources.items()):
-            member = tarfile.TarInfo(f"{prefix}/{name}")
-            member.size = len(data)
+        entries = {f"{prefix}/{name}": data for name, data in sources.items()}
+        for name in sources:
+            for parent in Path(name).parents:
+                entries[str(Path(prefix) / parent) + "/"] = None
+        for name, data in sorted(entries.items()):
+            member = tarfile.TarInfo(name)
             member.mtime = EPOCH
-            member.mode = 0o755 if name in ("install.sh", "re_port.py") else 0o644
-            archive.addfile(member, io.BytesIO(data))
+            if data is None:
+                member.type = tarfile.DIRTYPE
+                member.mode = 0o755
+                archive.addfile(member)
+            else:
+                member.size = len(data)
+                member.mode = 0o755 if name in (prefix + "/install.sh", prefix + "/re_port.py") else 0o644
+                archive.addfile(member, io.BytesIO(data))
 
 
 def build(output):

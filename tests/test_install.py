@@ -33,8 +33,8 @@ class InstallTests(unittest.TestCase):
         self.script = self.root / 'install.sh'
         self.script.write_text(script)
         self.binary = self.root / 'usr/local/bin/re.port'
-        self.config = self.root / 'etc/re_port/re_port_config.json'
-        self.registry = self.root / 'var/lib/re_port/re_port_registry.json'
+        self.config = self.root / 'etc/re-port/re_port_config.json'
+        self.registry = self.root / 'var/lib/re-port/re_port_registry.json'
 
         self.old_config = self.root / 'etc/re.port/config.json'
         self.old_registry = self.root / 'var/lib/re.port/registry.json'
@@ -202,9 +202,9 @@ class InstallTests(unittest.TestCase):
                 script.write_text(original)
                 result = run()
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((root / 'var/lib/re_port/re_port_registry.json').read_bytes(),
+                self.assertEqual((root / 'var/lib/re-port/re_port_registry.json').read_bytes(),
                                  b'original')
-                self.assertEqual((root / 'etc/re_port/re_port_config.json').read_bytes(), b'custom')
+                self.assertEqual((root / 'etc/re-port/re_port_config.json').read_bytes(), b'custom')
 
     def test_config_only(self):
         self.old_config.parent.mkdir(parents=True)
@@ -254,13 +254,13 @@ class InstallTests(unittest.TestCase):
     def test_new_target_appears_during_migration(self):
         self.legacy()
         script = self.script.read_text()
-        self.script.write_text(script.replace('    state.finish()', '''
-    STATE.mkdir()
-    (STATE / REGISTRY_NAME).write_text('concurrent data')
-    state.finish()'''))
+        self.script.write_text(script.replace('        state.finish()', '''
+        STATE.mkdir()
+        (STATE / REGISTRY_NAME).write_text('concurrent data')
+        state.finish()'''))
         self.assertNotEqual(self.install().returncode, 0)
         self.assertEqual(self.registry.read_text(), 'concurrent data')
-        staged = self.registry.parent.with_name('.re_port_migration') / self.registry.name
+        staged = self.registry.parent.with_name('.re-port-migration') / self.registry.name
         self.assertEqual(staged.read_bytes(), b'{"machines": {}, "excluded": []}\n')
         self.script.write_text(script)
         self.assertNotEqual(self.install().returncode, 0)
@@ -291,3 +291,288 @@ class InstallTests(unittest.TestCase):
         self.assertIn('renameat2', result.stderr)
         self.assertTrue(self.old_registry.is_file())
         self.assertFalse(self.registry.parent.with_name('.re_port_migration').exists())
+
+    def test_preflight_location_and_missing_dirname(self):
+        other = self.root / 'other'
+        other.mkdir()
+        (other / 're_port.py').write_text('wrong input')
+        def run():
+            return subprocess.run(['/bin/bash', str(self.script)], cwd=other,
+                                  env={'PATH': str(self.tools)}, capture_output=True, timeout=10)
+        self.assertEqual(run().returncode, 0)
+        self.assertEqual(self.binary.read_bytes(), (ROOT / 're_port.py').read_bytes())
+        self.binary.unlink()
+        (self.tools / 'dirname').unlink()
+        result = run()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b'dirname', result.stderr)
+        self.assertFalse(self.binary.exists())
+        self.assertFalse((other / 'usr').exists())
+
+    def test_preflight_bad_inputs(self):
+        for name in ('re_port.py', 're_port_config.json'):
+            path = self.root / name
+            original = path.read_bytes()
+            for data in (None, b'', b'invalid('):
+                if data is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(data)
+                self.assertNotEqual(self.install().returncode, 0)
+                self.assertFalse((self.root / 'usr').exists())
+            path.write_bytes(original)
+
+    def test_installed_removal_and_reinstall(self):
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        def version():
+            return subprocess.check_output([self.binary, '--version'], cwd=self.root, text=True)
+        self.assertEqual(version(), subprocess.check_output(
+            [sys.executable, ROOT / 're_port.py', '--version'], text=True))
+        self.registry.write_text('{"machines": {}, "excluded": []}')
+        paths = [self.config, self.registry, self.lock]
+        for target in (self.config.parent, self.registry.parent):
+            for old in ('re.port', 're_port'):
+                marker = target.with_name(old)
+                self.assertIn('name reserved', marker.read_text())
+                paths.append(marker)
+        before = [self.snapshot(p) for p in paths]
+        self.binary.unlink()
+        self.assertEqual(before, [self.snapshot(p) for p in paths])
+        self.assertEqual(self.install().returncode, 0)
+        self.assertTrue(version().startswith('re.port '))
+        self.assertEqual(before, [self.snapshot(p) for p in paths])
+
+    def middle(self, chained=False):
+        for path in (self.config, self.registry, self.lock):
+            previous = path.parent.with_name('re_port')
+            previous.mkdir(parents=True, exist_ok=True)
+            (previous / path.name).write_bytes(b'preserve')
+            if chained:
+                previous.with_name('re.port').write_text(
+                    f're.port data moved to {previous} (inode {previous.stat().st_ino})\n')
+
+    def test_middle_upgrade_and_waiter(self):
+        self.middle()
+        previous = self.lock.parent.with_name('re_port')
+        original = self.snapshot(previous / self.lock.name)
+        with (previous / self.lock.name).open() as waiting:
+            fcntl.flock(waiting, fcntl.LOCK_EX)
+            self.assertIn('busy', self.install().stderr)
+            fcntl.flock(waiting, fcntl.LOCK_UN)
+            result = self.install()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(os.path.samestat(os.fstat(waiting.fileno()), self.lock.stat()))
+            self.assertEqual(original, self.snapshot(self.lock))
+        for path in (self.registry, self.config):
+            self.assertEqual(path.read_bytes(), b'preserve')
+            for old in ('re.port', 're_port'):
+                with self.assertRaises(OSError):
+                    path.parent.with_name(old).mkdir(exist_ok=True)
+
+    def test_historical_marker_and_changed_inode(self):
+        self.middle(chained=True)
+        markers = [self.old_config.parent, self.old_registry.parent]
+        before = [self.snapshot(p) for p in markers]
+        for _ in range(2):
+            result = self.install()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(before, [self.snapshot(p) for p in markers])
+        self.registry.parent.rename(self.root / 'saved')
+        shutil.copytree(self.root / 'saved', self.registry.parent)
+        self.assertNotEqual(self.install().returncode, 0)
+        self.assertEqual(before, [self.snapshot(p) for p in markers])
+
+    def test_mixed_generations_and_unknown_marker(self):
+        self.middle()
+        current = self.registry.parent.with_name('re_port')
+        current.rename(self.old_registry.parent)
+        for path in (self.registry, self.lock):
+            (self.old_registry.parent / path.name).rename(
+                self.old_registry if path == self.registry else self.old_lock)
+        self.assertIn('mixed', self.install().stderr)
+        self.assertTrue(self.old_registry.exists())
+        self.assertFalse(self.registry.parent.exists())
+        self.old_config.parent.write_text('unknown history')
+        self.assertIn('unrecognized', self.install().stderr)
+
+    def test_plan_rejects_replaced_lock_and_unknown_tree(self):
+        self.middle()
+        original = self.script.read_text()
+        self.script.write_text(original.replace('        state.stage_old()', '        os._exit(92)'))
+        self.assertEqual(self.install().returncode, 92)
+        self.script.write_text(original)
+        old = self.lock.parent.with_name('re_port') / self.lock.name
+        saved = self.root / 'original'
+        old.rename(saved)
+        old.touch()
+        self.assertIn('inputs changed', self.install().stderr)
+        old.unlink()
+        saved.rename(old)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(self.lock.read_bytes(), b'preserve')
+
+    def test_resume_chained_and_fresh(self):
+        original = self.script.read_text()
+        for chained in (True, False):
+            for step in (1, 2, 3, 4):
+                with self.subTest(chained=chained, step=step):
+                    case = InstallTests()
+                    case.setUp()
+                    try:
+                        if chained:
+                            case.middle(chained=True)
+                        hook = '        state.stage_old()' if step == 1 else (
+                            '        config.stage_old()' if step == 2 else
+                            '        config.finish()' if step == 3 else '        state.finish()')
+                        case.script.write_text(original.replace(hook, hook + '\n        os._exit(96)'))
+                        self.assertEqual(case.install().returncode, 96)
+                        case.script.write_text(original)
+                        result = case.install()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertFalse(case.registry.parent.with_name('.re-port-install').exists())
+                        if chained:
+                            self.assertEqual(case.registry.read_bytes(), b'preserve')
+                    finally:
+                        case.doCleanups()
+
+    def test_lock_hard_link_to_data_refused(self):
+        self.legacy()
+        self.old_lock.unlink()
+        os.link(self.old_registry, self.old_lock)
+        self.assertIn('must be distinct', self.install().stderr)
+        self.assertFalse(self.registry.parent.exists())
+        self.assertTrue(self.old_registry.samefile(self.old_lock))
+
+    def test_reserved_names_on_both_generations(self):
+        for old in ('re.port', 're_port'):
+            for target in (self.config.parent, self.registry.parent):
+                marker = target.with_name(old)
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_bytes(b'unknown')
+                self.assertNotEqual(self.install().returncode, 0)
+                self.assertEqual(marker.read_bytes(), b'unknown')
+                self.assertFalse(self.binary.exists())
+                marker.unlink()
+
+    def test_all_pairs_of_state_generations(self):
+        for a, b in (('re.port', 're_port'), ('re_port', 're-port'), ('re.port', 're-port')):
+            first, second = [self.registry.parent.with_name(n) for n in (a, b)]
+            for path in (first, second):
+                path.mkdir(parents=True)
+            self.assertIn('conflicting directories', self.install().stderr)
+            for path in (first, second):
+                self.assertFalse(any(path.iterdir()))
+                path.rmdir()
+
+    def test_no_space_and_failed_sync_are_retryable(self):
+        self.legacy()
+        before = self.snapshot(self.old_lock)
+        original = self.script.read_text()
+        self.script.write_text(original.replace('            out.write(content)',
+                                                "            raise OSError('disk full')"))
+        self.assertIn('disk full', self.install().stderr)
+        self.assertFalse(self.registry.parent.with_name('.re-port-install').exists())
+        self.script.write_text(original.replace('    sync(target.parent)',
+                                                "    raise OSError('sync failed')"))
+        self.assertIn('sync failed', self.install().stderr)
+        self.script.write_text(original)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(before, self.snapshot(self.lock))
+
+    def test_preserves_hard_links_and_user_attributes(self):
+        self.legacy()
+        extra = self.old_registry.parent / '.extra'
+        os.link(self.old_registry, extra)
+        try:
+            os.setxattr(extra, 'user.re_port_test', b'preserved')
+        except OSError as exc:
+            import errno
+            if exc.errno not in (errno.ENOTSUP, errno.EPERM):
+                raise
+            has_attrs = False
+        else:
+            has_attrs = True
+        self.assertEqual(self.install().returncode, 0)
+        self.assertTrue(self.registry.samefile(self.registry.parent / extra.name))
+        if has_attrs:
+            self.assertEqual(os.getxattr(self.registry, 'user.re_port_test'), b'preserved')
+
+    def test_busy_middle_and_directory_conflict_after_exchange(self):
+        self.middle()
+        original = self.script.read_text()
+        self.script.write_text(original.replace('        state.stage_old()',
+                                                '        state.stage_old()\n        os._exit(91)'))
+        self.assertEqual(self.install().returncode, 91)
+        self.script.write_text(original)
+        stage = self.registry.parent.with_name('.re-port-migration')
+        with (stage / self.lock.name).open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn('busy', self.install().stderr)
+        self.registry.parent.mkdir()
+        self.assertIn('conflicting directories', self.install().stderr)
+        self.assertEqual((stage / self.registry.name).read_bytes(), b'preserve')
+
+    def test_old_staging_and_missing_lock_after_install(self):
+        self.middle()
+        stage = self.config.parent.with_name('.re_port_migration')
+        stage.write_text('old exchange')
+        self.assertIn('v0.2.0', self.install().stderr)
+        self.assertFalse(self.binary.exists())
+        stage.unlink()
+        self.assertEqual(self.install().returncode, 0)
+        self.lock.rename(self.root / 'saved-lock')
+        self.assertNotEqual(self.install().returncode, 0)
+        self.assertFalse(self.lock.exists())
+
+    # The ordinary suite and extracted archives work without Git. One CI job
+    # supplies full history to exercise the exact published Python sources.
+    if os.environ.get('RE_PORT_TEST_HISTORY') == '1':
+        def test_published_cli_open_before_upgrade(self):
+            import contextlib
+            import io
+            import runpy
+            from unittest.mock import patch
+
+            releases = (
+                ('cd9279c197c00eaadfb9c66c74b16588b39a07a2', 're.port.py', 'config.json'),
+                ('830bd31b04c90350620d080e89de1727b1084ae5', 're_port.py', 're_port_config.json'),
+            )
+            for sha, source, template in releases:
+                with self.subTest(source=source):
+                    case = InstallTests()
+                    case.setUp()
+                    self.addCleanup(case.doCleanups)
+                    script = case.root / 'previous.py'
+                    script.write_bytes(subprocess.check_output(
+                        ['git', 'show', sha + ':' + source], cwd=ROOT))
+                    app = runpy.run_path(str(script))['main'].__globals__
+                    for key in ('DEFAULT_CONFIG', 'DEFAULT_REGISTRY'):
+                        app[key] = case.root / app[key].relative_to('/')
+                    cfg, reg = app['DEFAULT_CONFIG'], app['DEFAULT_REGISTRY']
+                    cfg.parent.mkdir(parents=True)
+                    cfg.write_bytes(subprocess.check_output(
+                        ['git', 'show', sha + ':' + template], cwd=ROOT))
+                    app.update(host_identity=lambda: dict(hostname='test', machine_id=None, addresses=[]),
+                               ephemeral_ports=set, socket_ports=set, nat_targets=dict)
+                    argv = ['re.port', 'allocate', '192.0.2.1', '22']
+                    real_flock = fcntl.flock
+
+                    def upgrade(fd, flags):
+                        result = case.install()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertTrue(os.path.samestat(os.fstat(fd), case.lock.stat()))
+                        real_flock(fd, flags)
+
+                    with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), \
+                            contextlib.redirect_stderr(io.StringIO()):
+                        app['main']()
+                        before = case.snapshot(reg)
+                        argv[-1] = '23'
+                        with patch.object(fcntl, 'flock', upgrade), self.assertRaises(SystemExit) as exc:
+                            app['main']()
+                        self.assertNotEqual(exc.exception.code, 0)
+                        with self.assertRaises(SystemExit) as exc:
+                            app['main']()
+                        self.assertNotEqual(exc.exception.code, 0)
+                        self.assertEqual(case.snapshot(case.registry), before)
