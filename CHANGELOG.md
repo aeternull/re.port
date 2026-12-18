@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 
 - A [source release builder](docs/USER_GUIDE.md#release-preparation) and
@@ -25,6 +27,17 @@
 - Publish backups without overwriting existing names, including concurrent
   collisions. A failed backup prevents import from replacing either file.
 - Reject ambiguous storage generations and unexpected changes during recovery.
+- Check both requested and resolved paths before and after locking. Aliases
+  through symlinked parents can no longer bypass migration checks or recreate
+  a missing system lock. Using the default configuration with a separate
+  registry also requires an intact system lock.
+
+### Upgrade requirements
+
+Stop all writers and take a verified snapshot before upgrading. Keep both
+generations of markers and any staging entries after an interruption.
+Follow the [recovery procedure](docs/USER_GUIDE.md#interrupted-installation)
+if the installer stops. Automatic downgrade is unsupported.
 
 ## [0.2.0] - 2026-12-15
 
@@ -74,6 +87,7 @@ First public release of re.port for Linux.
 Registry schema 1 supports older registries without a `schema_version` field
 and machine records without `aliases`.
 
-[Unreleased]: https://github.com/aeternull/re.port/compare/v0.2.0...main
+[Unreleased]: https://github.com/aeternull/re.port/compare/v0.3.0...main
+[0.3.0]: https://github.com/aeternull/re.port/releases/tag/v0.3.0
 [0.2.0]: https://github.com/aeternull/re.port/releases/tag/v0.2.0
 [0.1.0]: https://github.com/aeternull/re.port/releases/tag/v0.1.0

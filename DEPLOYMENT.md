@@ -17,7 +17,7 @@ simulated network data.
       and preserve a matching filesystem snapshot of the executable, configuration,
       state, markers and file metadata. Record device and inode numbers for
       both directories and the lock. Include external custom paths.
-- [ ] For this development revision check [filesystem support](docs/USER_GUIDE.md#filesystem-requirements-and-rollback)
+- [ ] For v0.3.0 check [filesystem support](docs/USER_GUIDE.md#filesystem-requirements-and-rollback)
       before clean installs and upgrades. Review [direct upgrades](docs/USER_GUIDE.md#upgrades-and-uninstallation)
       from v0.1.0 and v0.2.0. Inventory `re.port`, `re_port` and `re-port` under
       both `/etc` and `/var/lib`. Stop on competing trees or unknown markers.
@@ -29,7 +29,8 @@ simulated network data.
       Stop on errors. Keep the lock, markers and staging entries intact.
       For a busy lock, wait for the active command to finish and retry.
 - [ ] Run the following checks and compare the version, host identity,
-      paths and counts with the expected installation.
+      paths and counts with the expected installation. Expect `re.port 0.3.0`
+      and registry schema 1.
 
 ```sh
 re.port --version

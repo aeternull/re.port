@@ -12,7 +12,7 @@ import socket
 import sys
 import tempfile
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 SCHEMA_VERSION = 1
 
 DEFAULT_REGISTRY = Path('/var/lib/re-port/re_port_registry.json')

@@ -1,46 +1,62 @@
-# re.port v0.2.0
+# re.port v0.3.0
 
-**The command stays `re.port`. The default storage paths change.** The
-installer moves existing data to the new locations without rewriting JSON.
-Registry schema 1 remains unchanged.
+**Back up before upgrading.** This release moves the default storage directories
+and protects both previous locations against accidental reuse. The command
+remains `re.port` and the registry stays on schema 1. No network rules change.
 
-| File | Previous path | New path |
-| --- | --- | --- |
-| Configuration | `/etc/re.port/config.json` | `/etc/re_port/re_port_config.json` |
-| Registry | `/var/lib/re.port/registry.json` | `/var/lib/re_port/re_port_registry.json` |
+| File | v0.3.0 location |
+| --- | --- |
+| Configuration | `/etc/re-port/re_port_config.json` |
+| Registry | `/var/lib/re-port/re_port_registry.json` |
+| Registry lock | `/var/lib/re-port/re_port_registry.json.lock` |
+| Backups | `/var/lib/re-port/backups/` |
 
-The registry lock, backups and other files move with their directories.
-Ownership and permissions are preserved. If you run the source directly,
-use `re_port.py`. The configuration template is now `re_port_config.json`.
+## Upgrading from v0.1.0 or v0.2.0
 
-## Upgrading
+1. Stop scheduled calls and all writers. Run `sudo re.port backup` with the
+   old CLI. Keep a verified off-host copy and a filesystem snapshot of the
+   executable, configuration, state, markers and metadata.
+2. Check [filesystem support](https://github.com/aeternull/re.port/blob/v0.3.0/docs/USER_GUIDE.md#filesystem-requirements-and-rollback).
+   New directories require Linux `renameat2` with `RENAME_NOREPLACE`.
+   Moving existing trees also requires `RENAME_EXCHANGE`.
+3. Run `sudo ./install.sh` from the verified v0.3.0 tree. Both releases can
+   upgrade directly, including hosts already upgraded from v0.1.0 to v0.2.0.
+   The installer moves whole trees without rewriting existing JSON. It
+   preserves the lock device and inode, backups and historical markers.
+4. Update scripts that specify old paths. External custom files stay in place.
+   Check `re.port --version`, `sudo re.port info`, `sudo re.port list` and
+   `sudo re.port check` before restarting automation.
 
-1. Pause scheduled commands and let running commands finish. Run
-   `sudo re.port backup` with the old CLI and keep a copy outside the data directory.
-2. Run `sudo ./install.sh` from the v0.2.0 source directory.
-3. Update scripts that specify the previous paths. Run `sudo re.port info`
-   and `sudo re.port check` before resuming scheduled commands.
+Keep the regular files named `re.port` and `re_port` under both `/etc` and
+`/var/lib`. They protect retired names even on fresh installations.
 
-If the lock is busy, retry when the CLI is idle. If both old and new
-directories exist, the installer stops. Back up and compare both trees
-before resolving the conflict. After an interruption, leave staging entries
-and markers in place and rerun the installer.
+## Reliability fixes
 
-## Compatibility and recovery
+- The installer checks dependencies and its source directory before writing.
+  It refuses conflicting trees instead of merging registries.
+- Alternate paths through symlinked parents now receive the same migration
+  checks. The CLI refuses to recreate a missing system lock, including when
+  an external registry uses the default configuration.
+- Concurrent backups cannot overwrite each other. A failed backup stops
+  import before either data file is replaced. Import still replaces the
+  two JSON files separately, so a crash between replacements can split them.
 
-Migration requires a C library exposing Linux `renameat2` and filesystems
-supporting atomic exchange and no-replace operations. The installer probes
-both locations before moving legacy data.
+## Recovery
 
-Keep the small files at the former directory paths. They prevent old clients
-from recreating a separate registry. There is no automatic downgrade.
-See the [upgrade and rollback guide](https://github.com/aeternull/re.port/blob/v0.2.0/README.md#upgrading-from-v010)
-before reverting.
+If interrupted, keep the lock, markers, staging entries and
+`/var/lib/.re-port-install`. Resolve the error and retry the same installer.
+If copying a snapshot changed inode identities, stop and follow the
+[offline recovery procedure](https://github.com/aeternull/re.port/blob/v0.3.0/docs/USER_GUIDE.md#filesystem-requirements-and-rollback).
+**Automatic downgrade is unsupported.** Never run an older installer over
+v0.3.0 or delete markers to force a downgrade.
 
-## Verification
+## Release files
 
-A live VPS migration from a pre-release build using schema 1 preserved all
-five machines and twelve port mappings, along with the configuration,
-registry, backups and lock file. The post-upgrade check found no conflicts.
+Download `re_port-0.3.0.tar.gz` and `SHA256SUMS` from the same trusted release.
+Run `sha256sum -c SHA256SUMS` before extraction. A checksum verifies integrity
+but cannot authenticate the publisher. GitHub's automatic source archives
+have different checksums.
 
-[Compare v0.1.0 with v0.2.0](https://github.com/aeternull/re.port/compare/v0.1.0...v0.2.0)
+The CLI requires Linux and Python 3.8 or newer. CI covers Python 3.8–3.14.
+The reproducible source build uses Debian 12 amd64, CPython 3.11.2 and
+zlib 1.2.13. No Python packages are required.

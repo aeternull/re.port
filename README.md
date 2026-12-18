@@ -61,18 +61,21 @@ re.port is a single Python file. It uses only the standard library.
 
 ### 1. Install
 
-For a fresh installation of the published v0.2.0 release, run these commands
-on the host. For upgrades, [back up first](docs/USER_GUIDE.md#upgrades-and-uninstallation).
-The development installer moves both v0.1.0 and v0.2.0 defaults to
-`/etc/re-port/` and `/var/lib/re-port/`. The v0.2.0 tag still uses `re_port`
-directories. Never run an older installer over a newer installation.
+For a fresh install, download `re_port-0.3.0.tar.gz` and `SHA256SUMS`
+from the same trusted [release](https://github.com/aeternull/re.port/releases)
+into an empty directory. [Verify the download](docs/USER_GUIDE.md#verifying-a-download)
+before running the installer. Stop if the checksum fails.
+
+**Upgrading from v0.1.0 or v0.2.0?** [Back up first](docs/USER_GUIDE.md#upgrades-and-uninstallation).
+The installer moves your data to `/etc/re-port/` and `/var/lib/re-port/`.
 
 ```sh
-git clone --branch v0.2.0 https://github.com/aeternull/re.port.git
-cd re.port
-sudo ./install.sh
-re.port --version
-sudo re.port info
+sha256sum -c SHA256SUMS &&
+    tar -xzf re_port-0.3.0.tar.gz &&
+    cd re_port-0.3.0 &&
+    sudo ./install.sh &&
+    re.port --version &&
+    sudo re.port info
 ```
 
 ### 2. Allocate a port

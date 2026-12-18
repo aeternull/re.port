@@ -11,10 +11,8 @@ comes from `re_port.py`. The installer uses [re_port_config.json](../re_port_con
 as the initial configuration. You can run `python3 re_port.py --help` from
 the source directory before installing.
 
-This guide describes the development tree. Its paths and migration procedure
-are unreleased. The published [v0.2.0 instructions](https://github.com/aeternull/re.port/blob/v0.2.0/README.md)
-still use underscore directories. Check the source revision as well as the
-version string during development.
+This guide covers v0.3.0. If you have an older installation, read the
+[upgrade procedure](#upgrades-and-uninstallation) before changing any paths.
 
 Use the source archive for the [release](https://github.com/aeternull/re.port/releases)
 you intend to deploy or a trusted checkout. The commands below use the
@@ -23,8 +21,7 @@ The allocation, reservation and adoption examples are independent.
 
 ### Verifying a download
 
-The published v0.2.0 release has GitHub source downloads only. For releases
-that include `re_port-X.Y.Z.tar.gz` and `SHA256SUMS`, download both assets
+For v0.3.0, download `re_port-0.3.0.tar.gz` and `SHA256SUMS`
 from the same trusted release into an empty directory. Check that the file
 listed in `SHA256SUMS` is the archive you chose, then run the check.
 
@@ -38,11 +35,10 @@ independently before running any code. GitHub's automatic source downloads
 have different checksums.
 
 Extract the verified archive in a fresh directory and enter the source tree.
-Replace `X.Y.Z` with the release version.
 
 ```sh
-tar -xzf re_port-X.Y.Z.tar.gz
-cd re_port-X.Y.Z
+tar -xzf re_port-0.3.0.tar.gz
+cd re_port-0.3.0
 ```
 
 ## Installation
@@ -278,7 +274,9 @@ The lock is held during interactive prompts. Supply all arguments in scripts.
 
 `list`, `info`, `scan` and `check` leave the registry unchanged. They can still
 create a custom registry directory and lock file. The default installation
-requires both verified directory trees and an existing registry lock. Never delete or replace the lock
+requires both verified directory trees and an existing registry lock, even
+when only the configuration uses a system path. The CLI checks original
+and resolved paths before and after locking. Never delete or replace a lock
 to work around a blocked command.
 
 ### When the host changes
@@ -355,7 +353,7 @@ trees, retirement markers, backups and metadata. Record device and inode
 numbers of the directories and registry lock. A JSON export alone cannot
 restore that filesystem state.
 
-| Component | v0.1.0 | v0.2.0 | Development tree |
+| Component | v0.1.0 | v0.2.0 | v0.3.0 |
 | --- | --- | --- | --- |
 | Configuration | `/etc/re.port/config.json` | `/etc/re_port/re_port_config.json` | `/etc/re-port/re_port_config.json` |
 | Registry | `/var/lib/re.port/registry.json` | `/var/lib/re_port/re_port_registry.json` | `/var/lib/re-port/re_port_registry.json` |
