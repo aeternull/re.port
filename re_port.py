@@ -12,7 +12,7 @@ import socket
 import sys
 import tempfile
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 SCHEMA_VERSION = 1
 
 DEFAULT_REGISTRY = Path('/var/lib/re-port/re_port_registry.json')
@@ -562,31 +562,6 @@ def backup(path, data, cfg):
             tmp.unlink(missing_ok=True)
 
 
-def retirement_marker(target, old, origin, inode):
-    if old == 're.port' and origin == 'chain':
-        return f're.port data moved to {target.with_name("re_port")} (inode {inode})\n'.encode()
-    moved = old == origin or (origin == 'chain' and old == 're_port')
-    action = 'data moved' if moved else 'name reserved'
-    return f'{old} {action} for {target} (inode {inode})\n'.encode()
-
-
-def installed_origin(target):
-    inode = target.lstat().st_ino
-    if target.is_symlink() or not target.is_dir():
-        raise ValueError(f'Unexpected directory at {target}')
-    markers = {}
-    for old in ('re.port', 're_port'):
-        marker = target.with_name(old)
-        if marker.is_symlink() or not marker.is_file():
-            raise ValueError(f'Expected retirement marker at {marker}')
-        markers[old] = marker.read_bytes()
-    for origin in ('fresh', 're.port', 're_port', 'chain'):
-        if all(data == retirement_marker(target, old, origin, inode)
-               for old, data in markers.items()):
-            return origin
-    raise ValueError(f'Unverified retirement markers for {target}')
-
-
 def check_installation(path, config_path, lock_path=None, requested=()):
     """Validate managed storage and report whether the lock must already exist."""
     # Match both the caller's spelling and the resolved storage paths. Marker
@@ -622,7 +597,6 @@ def check_installation(path, config_path, lock_path=None, requested=()):
             for name in ('.re_port_migration', '.re-port-migration'):
                 if os.path.lexists(root.with_name(name)):
                     raise ValueError('Pending migration')
-            installed_origin(root)
         default_lock = Path(str(DEFAULT_REGISTRY) + '.lock')
         for entry in (DEFAULT_CONFIG, DEFAULT_REGISTRY, default_lock):
             if entry.is_symlink():

@@ -326,38 +326,21 @@ class CliTests(unittest.TestCase):
             self.assertIn(error, err.getvalue())
         return out.getvalue()
 
-    def test_default_paths_refuse_parallel_store_during_migration(self):
+    def test_default_paths_require_installed_lock_and_config(self):
         root = self.registry.parent
         self.registry = root / 'var/lib/re-port/re_port_registry.json'
         self.config = root / 'etc/re-port/re_port_config.json'
         with patch.dict(app, DEFAULT_REGISTRY=self.registry, DEFAULT_CONFIG=self.config):
-            for parent in (self.registry.parent, self.config.parent):
-                for name in ('re.port', 're_port', '.re_port_migration', '.re-port-migration'):
-                    with self.subTest(parent=parent, name=name):
-                        pending = parent.with_name(name)
-                        pending.mkdir(parents=True)
-                        self.cli('allocate', IP, '22', status=1, error='install.sh')
-                        self.assertFalse(self.registry.parent.exists())
-                        pending.rmdir()
-            for parent in (self.config.parent, self.registry.parent):
-                parent.with_name('re.port').write_text('retired')
-                self.cli('allocate', IP, '22', status=1, error='install.sh')
-                self.assertFalse(self.registry.exists())
-                parent.mkdir()
-            self.cli('allocate', IP, '22', status=1, error='install.sh')
-            for parent in (self.config.parent, self.registry.parent):
-                for old in ('re.port', 're_port'):
-                    parent.with_name(old).write_bytes(
-                        app['retirement_marker'](parent, old, 'fresh', parent.stat().st_ino))
-            plan = self.registry.parent.with_name('.re-port-install')
-            plan.touch()
-            self.cli('allocate', IP, '22', status=1, error='install.sh')
+            self.cli('info', status=1, error='install.sh')
             self.assertFalse(self.registry.exists())
-            plan.unlink()
-            self.cli('allocate', IP, '22', status=1)
+            self.registry.parent.mkdir(parents=True)
+            self.config.parent.mkdir(parents=True)
+            self.cli('info', status=1, error='install.sh')
+            self.assertFalse(self.registry.exists())
             lock = Path(str(self.registry) + '.lock')
-            self.assertFalse(lock.exists())
             lock.touch()
+            self.cli('info')
+            self.assertFalse(self.registry.exists())
             self.cli('allocate', IP, '22')
             self.assertTrue(self.registry.is_file())
             for name in ('re.port', 're_port', '.re-port-install', '.re-port-migration'):
@@ -375,9 +358,6 @@ class CliTests(unittest.TestCase):
         config = base / 'etc/re-port/re_port_config.json'
         for root in (registry.parent, config.parent):
             root.mkdir(parents=True)
-            for old in ('re.port', 're_port'):
-                root.with_name(old).write_bytes(
-                    app['retirement_marker'](root, old, 'chain', root.stat().st_ino))
         lock = Path(str(registry) + '.lock')
         lock.touch()
         with patch.dict(app, DEFAULT_REGISTRY=registry, DEFAULT_CONFIG=config):
@@ -451,14 +431,16 @@ class CliTests(unittest.TestCase):
                 self.cli('info')
                 pending.unlink()
 
-    def test_linked_parents_keep_historical_marker_spelling(self):
+    def test_linked_parents_ignore_historical_markers(self):
         with self.linked_defaults() as (registry, config, lock):
             self.registry, self.config = registry.resolve(), config.resolve()
             before = lock.stat()
             self.cli('allocate', IP, '22')
             self.assertTrue(os.path.samestat(before, lock.stat()))
-            registry.parent.with_name('re.port').write_text('unknown history')
-            self.cli('info', status=1, error='install.sh')
+            # Old names are not required for a completed current installation.
+            self.cli('info')
+            self.assertFalse(registry.parent.with_name('re.port').exists())
+            self.assertFalse(registry.parent.with_name('re_port').exists())
 
     def test_linked_parents_recheck_pending_after_flock(self):
         with self.linked_defaults() as (registry, config, _):

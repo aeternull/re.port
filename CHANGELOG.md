@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-19
+
+### Changed
+
+- Simplified installation and reinstallation. The installer no longer
+  automatically migrates `/etc/re.port`, `/etc/re_port`, `/var/lib/re.port`
+  or `/var/lib/re_port`; old state must be transferred manually after backup.
+- Removed the installed CLI's dependency on historical retirement marker files.
+  Existing clean-layout registry, configuration and lock remain in place on
+  reinstallation. Registry schema stays at 1.
+- Updated the deployment checklist, user guide and installation tests to
+  describe and verify the clean-layout behavior.
+
+### Fixed
+
+- Validate existing registry and configuration after acquiring the registry
+  lock, preventing validation against concurrently changed state.
+- Restore regression coverage for concurrent installation, failed executable
+  publication and filesystem synchronization failures.
+
+### Upgrade requirements
+
+Stop all writers, export a verified backup and inventory current allocations.
+The v0.3.1 installer does **not** move data from older storage paths. If your
+installation uses them, follow the manual procedure in
+[Upgrades and uninstallation](docs/USER_GUIDE.md#upgrades-and-uninstallation)
+before starting automation. A reinstall with the current paths preserves the
+existing registry, configuration and lock. Do not remove a lock while another
+process may be using it.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
@@ -87,7 +117,8 @@ First public release of re.port for Linux.
 Registry schema 1 supports older registries without a `schema_version` field
 and machine records without `aliases`.
 
-[Unreleased]: https://github.com/aeternull/re.port/compare/v0.3.0...main
+[Unreleased]: https://github.com/aeternull/re.port/compare/v0.3.1...main
+[0.3.1]: https://github.com/aeternull/re.port/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/aeternull/re.port/releases/tag/v0.3.0
 [0.2.0]: https://github.com/aeternull/re.port/releases/tag/v0.2.0
 [0.1.0]: https://github.com/aeternull/re.port/releases/tag/v0.1.0

@@ -87,8 +87,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(subprocess.check_output([str(tree / "re_port.py"), "--version"],
                                                  cwd=tree, text=True).strip(), "re.port " + version)
         subprocess.run([sys.executable, "-B", "-m", "unittest",
-                        "test_install.InstallTests.test_install_and_upgrade",
-                        "test_install.InstallTests.test_installed_removal_and_reinstall"],
+                        "test_install.InstallTests.test_reinstall_preserves_registry_config_and_lock",
+                        "test_install.InstallTests.test_clean_install_without_legacy_paths"],
                        cwd=tree / "tests", check=True)
 
     def test_invalid_inputs_before_staging(self):

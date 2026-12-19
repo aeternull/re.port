@@ -11,8 +11,9 @@ comes from `re_port.py`. The installer uses [re_port_config.json](../re_port_con
 as the initial configuration. You can run `python3 re_port.py --help` from
 the source directory before installing.
 
-This guide covers v0.3.0. If you have an older installation, read the
-[upgrade procedure](#upgrades-and-uninstallation) before changing any paths.
+This guide covers v0.3.1. For existing installations, read the
+[manual upgrade procedure](#upgrades-and-uninstallation) before changing
+any paths. The v0.3.1 installer does not migrate older storage directories.
 
 Use the source archive for the [release](https://github.com/aeternull/re.port/releases)
 you intend to deploy or a trusted checkout. The commands below use the
@@ -21,7 +22,7 @@ The allocation, reservation and adoption examples are independent.
 
 ### Verifying a download
 
-For v0.3.0, download `re_port-0.3.0.tar.gz` and `SHA256SUMS`
+For v0.3.1, download `re_port-0.3.1.tar.gz` and `SHA256SUMS`
 from the same trusted release into an empty directory. Check that the file
 listed in `SHA256SUMS` is the archive you chose, then run the check.
 
@@ -37,8 +38,8 @@ have different checksums.
 Extract the verified archive in a fresh directory and enter the source tree.
 
 ```sh
-tar -xzf re_port-0.3.0.tar.gz
-cd re_port-0.3.0
+tar -xzf re_port-0.3.1.tar.gz
+cd re_port-0.3.1
 ```
 
 ## Installation
@@ -51,10 +52,10 @@ CI targets Python 3.8–3.14. The [release toolchain](#release-preparation)
 is a separate requirement for official builds.
 The installer also uses Bash and `dirname` from coreutils. The program is one
 Python file and uses only the standard library. No pip or virtual environment
-is needed. Review [filesystem requirements](#filesystem-requirements-and-rollback)
-and use a trusted source tree. The installer loads the supplied Python
-module as root to share its marker and configuration checks. From the
-root of that tree, run the following commands.
+is needed. Use trusted source and system directories. The installer loads the
+supplied Python module as root for configuration and registry validation.
+It does **not** migrate data from earlier layout names. From the root of the
+trusted source tree, run the following commands.
 
 ```sh
 sudo ./install.sh
@@ -333,126 +334,64 @@ The current files must also pass validation for import to run.
 
 ## Upgrades and uninstallation
 
-### Upgrading from v0.1.0
+### Manual upgrades and existing state
 
-Upgrade directly from dotted directories. You do not need to install
-v0.2.0 first. Follow the shared procedure below.
+The clean-layout installer installs only `/usr/local/bin/re.port`,
+`/etc/re-port/` and `/var/lib/re-port/`. It does **not** migrate
+`/etc/re.port`, `/etc/re_port`, `/var/lib/re.port` or `/var/lib/re_port`.
+Old paths are not read, merged or removed. **Do not assume that running the
+installer preserves allocations stored in an old directory.**
 
-### Upgrading from v0.2.0
+For an existing installation, use a planned offline transfer:
 
-The same procedure covers underscore directories with or without historical
-markers. The two releases share registry schema 1.
+1. Stop automation and all `re.port` processes; make sure no process is
+   holding the old registry lock. Run `sudo re.port backup` with the old CLI.
+   Save the backup and copies of the old configuration, registry and
+   backups **outside the host**. Inventory mappings and host identity.
+2. Locate the exact files for the installed version. For example, v0.2.0
+   uses `/etc/re_port/re_port_config.json` and
+   `/var/lib/re_port/re_port_registry.json`; v0.1.0 uses
+   `/etc/re.port/config.json` and `/var/lib/re.port/registry.json`.
+   Both use registry schema 1. Do not mix filenames from different versions.
+3. Prepare the new layout in a **separate controlled installation window**.
+   For a fresh `/etc/re-port/` and `/var/lib/re-port/`, run the new installer
+   to initialize a new lock, then restore the verified configuration and
+   registry files under their current names. Preserve the newly initialized
+   lock file; do not copy an old lock or create a second writer.
+   Alternatively, if the new layout is already populated, do not overwrite
+   it without first reconciling its state and making a matching backup.
+4. Check permissions, file ownership, `sudo re.port info`, `sudo re.port list`
+   and `sudo re.port check --json`. Compare every assignment with the
+   saved inventory; verify service reachability independently. Resume
+   automation only after verification.
+5. Remove obsolete directories or historical marker files **only after**
+   verifying there are no old CLI processes and the new installed executable
+   works without those markers. Retain the protected off-host backup.
 
-### Preparing and running the upgrade
+The installer checks existing JSON before overwriting the executable and
+never replaces a registry or lock. If the registry exists but its lock is
+missing, it stops for manual investigation instead of recreating that lock.
+A normal reinstall preserves the present configuration, registry and lock.
+A fresh install initializes the configuration and lock; the registry is
+created on the first write.
 
-Stop scheduled calls, finish interactive sessions and stop all writers,
-including scripts with custom paths. Discard output from any stale process.
-Run `sudo re.port backup` with the old CLI and store a verified copy off-host.
-Also take a consistent filesystem snapshot of the executable, both directory
-trees, retirement markers, backups and metadata. Record device and inode
-numbers of the directories and registry lock. A JSON export alone cannot
-restore that filesystem state.
+### Interrupted installation and rollback
 
-| Component | v0.1.0 | v0.2.0 | v0.3.0 |
-| --- | --- | --- | --- |
-| Configuration | `/etc/re.port/config.json` | `/etc/re_port/re_port_config.json` | `/etc/re-port/re_port_config.json` |
-| Registry | `/var/lib/re.port/registry.json` | `/var/lib/re_port/re_port_registry.json` | `/var/lib/re-port/re_port_registry.json` |
-
-The lock appends `.lock` to the registry path. Backups stay in `backups/`
-beside it. Both previous releases can upgrade directly. A completed
-v0.1.0 → v0.2.0 upgrade is also supported. Use `sudo ./install.sh` from
-the new source tree. It moves whole trees, including hidden files and
-backups, without rewriting existing JSON or changing schema 1. Only the
-v0.1.0 managed filenames need renaming. File owners, modes, hard links and
-extended attributes travel with the original objects. Directory timestamps
-and inode change times can change during renames. Check relative symlinks
-and scripts referencing old paths.
-
-The installer locks the executable directory and the registry, checks the
-lock device and inode, then replaces `/usr/local/bin/re.port` last. Repeating
-installation keeps existing configuration and state. A missing configuration
-is initialized from the template. The registry need not exist before first use.
-Verify `sudo re.port info`, `sudo re.port list` and `sudo re.port check`
-against your snapshot before restarting automation.
-
-### Retirement markers and custom paths
-
-Keep the regular files named `re.port` and `re_port` in both `/etc` and
-`/var/lib`. They prevent old default-path clients from recreating a parallel
-store, including writers that opened the lock before the upgrade. A moved
-tree has a migration marker. Previously unused paths get reservation markers,
-including both older names on a clean installation. Existing v0.2.0 markers
-still refer to the intermediate path and its directory inode. This is expected.
-The CLI checks markers before and after locking. Use the installer to prepare
-default storage. Never delete a marker or replace a missing lock by hand.
-
-External `--config` and `--registry` files are left untouched. Pass both
-external paths to work independently of the managed installation. Anything
-inside a moved tree travels with it. Update explicit paths in every caller.
-Retired names and migration work paths are reserved. A separate registry
-does not lock a shared configuration. Coordinate all such writers yourself.
-
-### Interrupted installation
-
-- **Busy lock.** Let the process finish and retry. Never bypass its lock.
-- **Earlier interrupted upgrade.** An existing `.re_port_migration` belongs
-  to v0.2.0. Preserve the entire state. If this is a verified unfinished
-  v0.2.0 upgrade, complete it with that installer before starting the new one.
-  Never run it against an active or pending third-generation installation.
-- **Current interruption.** Keep `/var/lib/.re-port-install`, all markers
-  and any `.re-port-migration` or `.re-port-new.*` entries under either parent.
-  The temporary installation record binds both sources to their device and
-  inode identities, including the managed files. The CLI blocks default
-  storage while the record exists. Correct the reported problem and rerun
-  the same installer. Only matching trees can resume. A crash before record
-  publication can leave unused private preparation directories. Preserve
-  them for inspection. If only executable publication failed, rerun normally.
-- **Conflict.** Multiple candidate trees, mixed unverified generations,
-  conflicting filenames, unexpected links, mismatched identities or unknown
-  markers require operator review. Keep all copies and stop writers. Compare
-  them against the snapshot on an isolated host. No automatic merge occurs.
-
-### Filesystem requirements and rollback
-
-Use trusted parents with Linux `flock`, hard links, directory sync and a C
-library exposing [renameat2](https://man7.org/linux/man-pages/man2/rename.2.html).
-New tree publication requires `RENAME_NOREPLACE`. Moving a legacy tree also
-requires `RENAME_EXCHANGE` between a file and directory. The installer probes
-the parents first. Direct mount points and some overlays can still refuse a
-move. Separate filesystems for `/etc` and `/var/lib` are fine. Each move stays
-in its parent. There is no copy-and-delete fallback or single transaction
-across both trees. Keep the host quiescent throughout recovery.
-
-**Automatic downgrade is unsupported.** Never run an old installer over a
-new installation. For rollback, stop every writer, preserve the current
-state and restore a matched pre-upgrade snapshot of executable, directories
-and markers together. Reconcile later allocations before resuming service.
-
-**Changed inodes after copying or restoring**
-
-Keep the rejected trees and
-original markers intact. First try restoring the identity-preserving filesystem
-snapshot in isolation. If unavailable, provision a clean isolated target with
-the intended installer. Verify the saved files against a trusted inventory,
-including hashes, owners, permissions, aliases and assignments. With writers
-stopped, restore verified data and backups into the newly initialized
-directories, preserving the new directories, lock and marker set. Never copy
-the old lock or transplant marker files onto different directories. Validate
-the host identity, registry counts, network conflicts and a new backup on
-the recovery target before cutover. This is a separate offline restore with
-a new lock identity. If the inventory cannot establish provenance, stop and
-retain both copies for manual review.
+If installation fails, stop other writers and preserve the current files.
+Do not remove the lock to bypass a busy condition. Correct the reported
+problem, then retry with the same trusted source. A failed executable
+publication does not authorize deleting the registry. A restore from an old
+backup is a manual operation: validate the saved registry and configuration,
+stop writers, restore a consistent pair and verify the host and assignments.
+Do not run a historical installer over an active clean-layout installation.
 
 ### Uninstallation
 
-Pause scheduled calls, wait for running commands and save a backup with
-`sudo re.port backup`. Verify that `/usr/local/bin/re.port` is the copy
-installed from this project. Remove only that executable if you want to
-uninstall the CLI. Remove references to it from your own automation.
-
-Leave the configuration, registry, backups, lock file and retirement markers
-in place. Reinstalling with the same paths reuses that data. Removing the CLI
-does not change network rules or stop services.
+Pause automation, finish active commands and save a backup. Verify
+`/usr/local/bin/re.port` belongs to this project before removing the CLI.
+By default retain `/etc/re-port/` and `/var/lib/re-port/`, including backups
+and the lock, so a later reinstall can reuse that state. Removing the CLI
+does not change existing firewall or forwarding rules.
 
 ## Troubleshooting
 
@@ -463,7 +402,7 @@ does not change network rules or stop services.
 | A range fails despite enough free ports | Compare the requested size with the largest contiguous block in the error. |
 | A known port triggers a warning | Review `sudo re.port check` and compare the saved IP, alias and internal port with the live forwarding targets. |
 | The host identity changed | Review the recorded and current values before [accepting the change](#when-the-host-changes). |
-| Migration is incomplete | Preserve both trees and follow the [upgrade procedure](#upgrading-from-v010). |
+| Registry exists but lock is missing | Stop and inspect the saved state; do not recreate the old lock while writers may still be running. |
 
 ### Exit codes
 
@@ -487,9 +426,9 @@ bash -n install.sh
 The tests use temporary storage, synthetic network data and real Linux file
 locks. The [CI workflow](../.github/workflows/ci.yml) covers Python 3.8–3.14.
 
-In a full Git checkout, set `RE_PORT_TEST_HISTORY=1` for the same test
-command to exercise the published v0.1.0 and v0.2.0 CLI sources. The
-Python 3.11 matrix job enables this check. Archive tests need no Git history.
+The clean-layout tests cover fresh installation, reinstall without historical
+markers, lock behavior and preservation of existing data. The old automatic
+migration integration tests are no longer applicable.
 
 ## Release preparation
 
@@ -526,8 +465,9 @@ and omits the original filename.
 
 The [archive tests](../tests/test_build_release.py) verify the exact file list,
 contents and metadata before rebuilding from the unpacked sources. They
-compare both output files byte for byte and run an isolated installation
-and upgrade, execute the installed CLI, remove it manually and reinstall it.
+compare both output files byte for byte and run an isolated clean
+installation and reinstall, execute the installed CLI, remove it manually
+and reinstall it.
 No live system paths are used.
 
 Verify all seven Python jobs and the artifacts job for the exact release

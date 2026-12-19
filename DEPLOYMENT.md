@@ -6,31 +6,28 @@ simulated network data.
 
 ## Before installation
 
-- [ ] For releases with [checksums](docs/USER_GUIDE.md#verifying-a-download),
-      verify the source and archive before extracting it. Use a fresh directory.
-- [ ] Identify the host, the intended registry and any scheduled commands.
-      Confirm whether scripts use custom `--config` or `--registry` paths.
-- [ ] Check Linux, Python 3.8 or newer, Bash, `dirname`, `ip`, `ss` and `nft`. Confirm that
-      the account running re.port can read the ruleset and access its state.
-- [ ] For an upgrade, pause scheduled calls and finish interactive sessions.
-      Run `sudo re.port backup` with the old CLI. Copy the backup off the host
-      and preserve a matching filesystem snapshot of the executable, configuration,
-      state, markers and file metadata. Record device and inode numbers for
-      both directories and the lock. Include external custom paths.
-- [ ] For v0.3.0 check [filesystem support](docs/USER_GUIDE.md#filesystem-requirements-and-rollback)
-      before clean installs and upgrades. Review [direct upgrades](docs/USER_GUIDE.md#upgrades-and-uninstallation)
-      from v0.1.0 and v0.2.0. Inventory `re.port`, `re_port` and `re-port` under
-      both `/etc` and `/var/lib`. Stop on competing trees or unknown markers.
-      Never run an older installer against the new layout.
+- [ ] Verify `re_port-X.Y.Z.tar.gz` against `SHA256SUMS` from a trusted
+      [release](docs/USER_GUIDE.md#verifying-a-download). Extract it in a fresh directory.
+- [ ] Identify the host, registry, custom `--config`/`--registry` paths and any
+      scheduled commands. Check Python 3.8+, Linux, Bash, `dirname`, `ip`, `ss`,
+      `nft` and access to the intended network namespace and storage.
+- [ ] For an existing installation, stop scheduled calls and finish all active
+      invocations. Save `sudo re.port backup` and a protected off-host copy of
+      the executable, configuration, registry, lock and backup directory.
+- [ ] **No automatic migration.** If the current installation uses older paths,
+      follow the [manual transfer procedure](docs/USER_GUIDE.md#upgrades-and-uninstallation)
+      before switching. Never install over old paths expecting them to be moved.
+- [ ] For an installed clean layout, retain the existing lock file. If a registry
+      exists without its lock, stop and investigate; the installer must not
+      create a replacement lock for a populated registry.
 
 ## Install and verify
 
-- [ ] From the root of the trusted source tree, run `sudo ./install.sh`.
-      Stop on errors. Keep the lock, markers and staging entries intact.
-      For a busy lock, wait for the active command to finish and retry.
-- [ ] Run the following checks and compare the version, host identity,
-      paths and counts with the expected installation. Expect `re.port 0.3.0`
-      and registry schema 1.
+- [ ] From the root of the trusted source tree run `sudo ./install.sh`.
+      A normal reinstall preserves existing configuration, registry and lock.
+      If installation reports an error, investigate before retrying.
+- [ ] Check CLI version, host identity, registry path and mapping counts against
+      the inventory taken before installation:
 
 ```sh
 re.port --version
@@ -40,23 +37,18 @@ sudo re.port scan
 sudo re.port check --json
 ```
 
-- [ ] Verify ownership and permissions on the [configuration and registry
-      paths](docs/USER_GUIDE.md#configuration-and-registry). After migration,
-      compare the lock device and inode, backup contents and assignments with
-      the snapshot. Confirm the new defaults in `/etc/re-port/` and
-      `/var/lib/re-port/` and check both retired names under each parent.
-      Update scripts with explicit paths. Test external paths separately.
-- [ ] On interruption preserve `/var/lib/.re-port-install`, all staging
-      entries, locks and markers. Follow [recovery instructions](docs/USER_GUIDE.md#interrupted-installation)
-      before retrying. Do not repair marker inodes by hand.
-- [ ] Investigate unexpected host changes before accepting them. Compare
-      the socket, NAT, ephemeral and excluded ports with the host's policy.
-- [ ] For existing forwards missing from the registry, confirm each target
-      before using [adopt and link](docs/USER_GUIDE.md#bringing-existing-forwards-into-the-registry).
-      Run `sudo re.port check --json` again after changes.
-- [ ] Review `potential_conflicts` and unexpected `unused` entries even when
-      the command exits successfully. Test service reachability separately
-      over each address family in use. A match can cover just one family.
+- [ ] Confirm the active config and registry are below `/etc/re-port/` and
+      `/var/lib/re-port/`. Compare assignment content and lock inode against
+      the pre-install inventory where applicable. Update scripts using explicit
+      old paths. Custom external registries remain independent.
+- [ ] Do not delete a currently active registry or its lock. Historical markers
+      and paths can be cleaned **only after** the new installed CLI is confirmed
+      to work without them and no older processes are running.
+- [ ] Investigate host changes, sockets, NAT, ephemeral and excluded ports.
+      For known forwards missing from the registry, verify targets before
+      [adopting](docs/USER_GUIDE.md#bringing-existing-forwards-into-the-registry).
+      Inspect `potential_conflicts` and unexpected `unused` entries. Check
+      service reachability separately across the address families in use.
 
 ## Before resuming automation
 
@@ -66,6 +58,6 @@ sudo re.port check --json
 - [ ] Resume scheduled commands only after the results match expectations.
       Keep a protected backup outside the host.
 - [ ] If verification fails, pause writes and preserve the current files.
-      Consult [recovery](docs/USER_GUIDE.md#backup-and-recovery) and
-      [rollback](docs/USER_GUIDE.md#filesystem-requirements-and-rollback)
-      before restoring a snapshot.
+      Consult [backup and recovery](docs/USER_GUIDE.md#backup-and-recovery)
+      and [manual upgrades](docs/USER_GUIDE.md#upgrades-and-uninstallation)
+      before restoring saved state.

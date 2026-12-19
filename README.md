@@ -52,7 +52,7 @@ server. Here's one possible set of assignments.
 
 - Linux with Python 3.8 or newer. CI covers Python 3.8–3.14.
 - `ip` and `ss` from iproute2, and `nft` from nftables.
-- Bash, `dirname` and [filesystem support](docs/USER_GUIDE.md#filesystem-requirements-and-rollback) for installation.
+- Bash and `dirname` for installation; trusted writable system directories and Linux `flock`.
 - Access to the host's network namespace, nftables ruleset and registry.
 
 re.port is a single Python file. It uses only the standard library.
@@ -61,18 +61,19 @@ re.port is a single Python file. It uses only the standard library.
 
 ### 1. Install
 
-For a fresh install, download `re_port-0.3.0.tar.gz` and `SHA256SUMS`
+For v0.3.1, download `re_port-0.3.1.tar.gz` and `SHA256SUMS`
 from the same trusted [release](https://github.com/aeternull/re.port/releases)
 into an empty directory. [Verify the download](docs/USER_GUIDE.md#verifying-a-download)
 before running the installer. Stop if the checksum fails.
 
-**Upgrading from v0.1.0 or v0.2.0?** [Back up first](docs/USER_GUIDE.md#upgrades-and-uninstallation).
-The installer moves your data to `/etc/re-port/` and `/var/lib/re-port/`.
+**Existing installation?** [Back up and transfer your state manually](docs/USER_GUIDE.md#upgrades-and-uninstallation).
+The installer **does not migrate** older paths or copy registry data. Run it only
+after preparing the intended layout; otherwise you may start with an empty registry.
 
 ```sh
 sha256sum -c SHA256SUMS &&
-    tar -xzf re_port-0.3.0.tar.gz &&
-    cd re_port-0.3.0 &&
+    tar -xzf re_port-0.3.1.tar.gz &&
+    cd re_port-0.3.1 &&
     sudo ./install.sh &&
     re.port --version &&
     sudo re.port info
